@@ -13,7 +13,7 @@ O sirve el archivo con cualquier static server. Requiere conexión para Tailwind
 ## Flujo
 
 1. **Setup** — Título, fecha, notas; nombre, comandante, vida inicial y decklist (Moxfield/Archidekt) por asiento P1–P4.
-2. **Captura** — Cronómetro, turnos, vida, eventos (Land, Cast, Trigger, Interaction, Combat/Life, Note) con autocomplete local o Scryfall.
+2. **Captura** — Cronómetro, turnos, vida, eventos (Land, Cast, Trigger, Interaction, Combat/Life, Note) con autocomplete local, Steal o Scryfall.
 3. **Historial / Exportar** — Archiva partidas en el navegador; exporta Markdown o JSON; importa JSON.
 
 ## Atajos (vista Captura)
@@ -21,13 +21,22 @@ O sirve el archivo con cualquier static server. Requiere conexión para Tailwind
 | Atajo | Acción |
 |-------|--------|
 | `⌥/Alt + 1…4` | Actor P1–P4 |
-| `⌥/Alt + N` | Siguiente turno |
-| `⌥/Alt + S` | Modo Scryfall |
-| `⌥/Alt + T` | Play/pausa cronómetro |
+| `⌥/Alt + L` | Evento Land |
+| `⌥/Alt + C` | Evento Cast |
+| `⌥/Alt + T` | Evento Trigger |
+| `⌥/Alt + I` | Evento Interaction |
+| `⌥/Alt + F` | Evento Combat/Life |
+| `⌥/Alt + N` | Evento Note |
+| `⌥/Alt + Space` | Siguiente turno |
+| `⌥/Alt + P` | Play/pausa cronómetro |
+| `⌥/Alt + S` | Toggle Steal (buscar en decks ajenos al turno activo) |
+| `⌥/Alt + G` | Toggle Scryfall (o escribe `*` al inicio) |
 | `↑` `↓` `↵` | Autocomplete de cartas |
 | `Esc` | Cerrar modales |
 
 En macOS el modificador se muestra como `⌥` (Option).
+
+**Steal:** al activarlo, el autocomplete busca en todos los decks excepto el del jugador con el turno (`activePlayer`). Los eventos registrados llevan la marca `stolen` (badge en timeline y export).
 
 ## Datos
 

@@ -69,7 +69,7 @@
         <!-- Global Stopwatch -->
         <div class="flex items-center gap-1.5 bg-zinc-900 border border-zinc-800 rounded-xl px-2.5 py-1.5">
           <span id="timer-display" class="font-mono text-sm sm:text-base font-semibold text-zinc-100 tabular-nums tracking-tight px-1">00:00:00.000</span>
-          <button id="btn-timer-toggle" onclick="toggleTimer()" title="Iniciar / Pausar cronómetro" data-shortcut-title="Iniciar / Pausar cronómetro ({mod}+T)" class="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-emerald-400 transition cursor-pointer">
+          <button id="btn-timer-toggle" onclick="toggleTimer()" title="Iniciar / Pausar cronómetro" data-shortcut-title="Iniciar / Pausar cronómetro ({mod}+P)" class="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-emerald-400 transition cursor-pointer">
             <svg id="icon-timer-play" class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z" /></svg>
             <svg id="icon-timer-pause" class="w-3.5 h-3.5 hidden" fill="currentColor" viewBox="0 0 20 20"><path d="M5.75 3a.75.75 0 00-.75.75v12.5c0 .414.336.75.75.75h1.5a.75.75 0 00.75-.75V3.75A.75.75 0 007.25 3h-1.5zM12.75 3a.75.75 0 00-.75.75v12.5c0 .414.336.75.75.75h1.5a.75.75 0 00.75-.75V3.75a.75.75 0 00-.75-.75h-1.5z" /></svg>
           </button>
@@ -89,9 +89,9 @@
           <select id="active-player-select" onchange="setActivePlayerManual(this.value)" title="Cambiar jugador activo manualmente (ej. turnos extra)" class="bg-zinc-950 text-xs font-semibold rounded-lg border border-zinc-700 px-2 py-1 focus:outline-none focus:border-indigo-500 cursor-pointer">
             <!-- Populated dynamically -->
           </select>
-          <button id="btn-next-turn" onclick="nextTurn()" title="Avanzar al siguiente jugador" data-shortcut-title="Avanzar al siguiente jugador ({mod}+N)" class="ml-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm shadow-indigo-500/20 transition cursor-pointer">
+          <button id="btn-next-turn" onclick="nextTurn()" title="Avanzar al siguiente jugador" data-shortcut-title="Avanzar al siguiente jugador ({mod}+Space)" class="ml-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm shadow-indigo-500/20 transition cursor-pointer">
             <span>Siguiente Turno</span>
-            <kbd id="kbd-next-turn" class="hidden lg:inline-block text-[10px] font-mono bg-indigo-800/80 text-indigo-200 px-1.5 py-0.5 rounded">Alt+N</kbd>
+            <kbd id="kbd-next-turn" class="hidden lg:inline-block text-[10px] font-mono bg-indigo-800/80 text-indigo-200 px-1.5 py-0.5 rounded">Alt+Space</kbd>
           </button>
         </div>
       </div>
@@ -213,14 +213,22 @@
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-start">
           <!-- Card Autocomplete Input -->
           <div class="lg:col-span-5 relative">
-            <div class="flex items-center justify-between mb-1">
+            <div class="flex items-center justify-between mb-1 gap-2">
               <label for="input-card" class="text-[11px] font-medium text-zinc-400">
                 Carta <span id="card-source-label" class="text-zinc-500">(filtrando deck del actor)</span>
               </label>
-              <button type="button" id="btn-scryfall-toggle" onclick="toggleScryfallMode()" title="Activar búsqueda global en Scryfall o escribe * al inicio" data-shortcut-title="Activar búsqueda global en Scryfall ({mod}+S) o escribe * al inicio" class="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md border border-zinc-700 bg-zinc-950 text-zinc-400 hover:text-zinc-200 transition cursor-pointer">
-                <span id="scryfall-dot" class="w-1.5 h-1.5 rounded-full bg-zinc-600"></span>
-                <span>Scryfall (*)</span>
-              </button>
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" id="btn-steal-toggle" onclick="toggleStealMode()" title="Steal" data-shortcut-title="Steal: decks ajenos al turno ({mod}+S)" class="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md border border-zinc-700 bg-zinc-950 text-zinc-400 hover:text-zinc-200 transition cursor-pointer">
+                  <span id="steal-dot" class="w-1.5 h-1.5 rounded-full bg-zinc-600"></span>
+                  <span>Steal</span>
+                  <kbd class="font-mono text-[10px] opacity-70">S</kbd>
+                </button>
+                <button type="button" id="btn-scryfall-toggle" onclick="toggleScryfallMode()" title="Scryfall" data-shortcut-title="Scryfall global ({mod}+G) o *" class="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md border border-zinc-700 bg-zinc-950 text-zinc-400 hover:text-zinc-200 transition cursor-pointer">
+                  <span id="scryfall-dot" class="w-1.5 h-1.5 rounded-full bg-zinc-600"></span>
+                  <span>Scryfall</span>
+                  <kbd class="font-mono text-[10px] opacity-70">G</kbd>
+                </button>
+              </div>
             </div>
             <div class="relative">
               <input
@@ -405,6 +413,10 @@
           <label class="block text-xs font-medium text-zinc-400 mb-1">Nota / Detalle</label>
           <textarea id="edit-note" rows="2" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-white"></textarea>
         </div>
+        <label class="inline-flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
+          <input id="edit-stolen" type="checkbox" class="rounded border-zinc-700 bg-zinc-950 text-amber-500 focus:ring-amber-500/40" />
+          Steal (carta de deck ajeno al turno)
+        </label>
       </div>
       <div class="px-5 py-3.5 border-t border-zinc-800 flex justify-end gap-2">
         <button onclick="closeModal('modal-edit')" class="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sm text-zinc-200 cursor-pointer">Cancelar</button>
@@ -571,12 +583,12 @@
     };
 
     const EVENT_TYPES = [
-      { id: 'Land', label: 'Land', badge: 'bg-lime-500/15 text-lime-300 border-lime-500/30', active: 'bg-lime-500 text-zinc-950 border-lime-400 font-bold' },
-      { id: 'Cast', label: 'Cast', badge: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30', active: 'bg-indigo-500 text-white border-indigo-400 font-bold' },
-      { id: 'Trigger', label: 'Trigger', badge: 'bg-violet-500/15 text-violet-300 border-violet-500/30', active: 'bg-violet-500 text-white border-violet-400 font-bold' },
-      { id: 'Interaction', label: 'Interaction', badge: 'bg-red-500/15 text-red-300 border-red-500/30', active: 'bg-red-500 text-white border-red-400 font-bold' },
-      { id: 'Combat/Life', label: 'Combat/Life', badge: 'bg-orange-500/15 text-orange-300 border-orange-500/30', active: 'bg-orange-500 text-zinc-950 border-orange-400 font-bold' },
-      { id: 'Note', label: 'Note', badge: 'bg-zinc-700/40 text-zinc-300 border-zinc-600/50', active: 'bg-zinc-200 text-zinc-950 border-white font-bold' },
+      { id: 'Land', label: 'Land', key: 'L', code: 'KeyL', badge: 'bg-lime-500/15 text-lime-300 border-lime-500/30', active: 'bg-lime-500 text-zinc-950 border-lime-400 font-bold' },
+      { id: 'Cast', label: 'Cast', key: 'C', code: 'KeyC', badge: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30', active: 'bg-indigo-500 text-white border-indigo-400 font-bold' },
+      { id: 'Trigger', label: 'Trigger', key: 'T', code: 'KeyT', badge: 'bg-violet-500/15 text-violet-300 border-violet-500/30', active: 'bg-violet-500 text-white border-violet-400 font-bold' },
+      { id: 'Interaction', label: 'Interaction', key: 'I', code: 'KeyI', badge: 'bg-red-500/15 text-red-300 border-red-500/30', active: 'bg-red-500 text-white border-red-400 font-bold' },
+      { id: 'Combat/Life', label: 'Combat/Life', key: 'F', code: 'KeyF', badge: 'bg-orange-500/15 text-orange-300 border-orange-500/30', active: 'bg-orange-500 text-zinc-950 border-orange-400 font-bold' },
+      { id: 'Note', label: 'Note', key: 'N', code: 'KeyN', badge: 'bg-zinc-700/40 text-zinc-300 border-zinc-600/50', active: 'bg-zinc-200 text-zinc-950 border-white font-bold' },
     ];
 
     const MOD_KEY = /Mac|iPhone|iPod|iPad/.test(navigator.platform || navigator.userAgent || '') ? '⌥' : 'Alt';
@@ -612,6 +624,7 @@
     let currentView = 'setup'; // 'setup' | 'live'
     let sortNewestFirst = true;
     let scryfallMode = false;
+    let stealMode = false;
     let exportTab = 'md';
 
     // Stopwatch runtime variables
@@ -1257,7 +1270,6 @@ Deck
         `;
       }).join('');
 
-      // Event Type Pills
       const typeEl = document.getElementById('capture-type-pills');
       typeEl.innerHTML = EVENT_TYPES.map((t) => {
         const selected = state.selectedEventType === t.id;
@@ -1265,83 +1277,101 @@ Deck
           <button
             type="button"
             onclick="selectEventType('${t.id}')"
+            title="${MOD_KEY}+${t.key}"
             class="px-2.5 py-1 rounded-lg text-xs border transition cursor-pointer ${
               selected ? t.active : 'bg-zinc-950 text-zinc-400 border-zinc-800 hover:text-zinc-200 hover:border-zinc-700'
             }"
-          >${t.label}</button>
+          >${t.label} <span class="font-mono opacity-70">[${t.key}]</span></button>
         `;
       }).join('');
-
-      updateScryfallUI();
+      updateSearchModeUI();
     }
 
-    function toggleScryfallMode() {
-      scryfallMode = !scryfallMode;
-      updateScryfallUI();
+    function setToggleBtn(btn, dot, on, onBorder, onText, onBg, onDot) {
+      if (on) {
+        btn.classList.add(onBorder, onText, onBg);
+        btn.classList.remove('border-zinc-700', 'text-zinc-400', 'bg-zinc-950');
+        dot.classList.remove('bg-zinc-600');
+        dot.classList.add(onDot);
+      } else {
+        btn.classList.remove(onBorder, onText, onBg);
+        btn.classList.add('border-zinc-700', 'text-zinc-400', 'bg-zinc-950');
+        dot.classList.add('bg-zinc-600');
+        dot.classList.remove(onDot);
+      }
+    }
+
+    function toggleStealMode() {
+      stealMode = !stealMode;
+      if (stealMode) scryfallMode = false;
+      updateSearchModeUI();
       handleCardInput();
       document.getElementById('input-card')?.focus();
     }
 
-    function updateScryfallUI() {
-      const btn = document.getElementById('btn-scryfall-toggle');
-      const dot = document.getElementById('scryfall-dot');
-      const label = document.getElementById('card-source-label');
+    function toggleScryfallMode() {
+      scryfallMode = !scryfallMode;
+      if (scryfallMode) stealMode = false;
+      updateSearchModeUI();
+      handleCardInput();
+      document.getElementById('input-card')?.focus();
+    }
+
+    function updateSearchModeUI() {
       const actor = state.players[state.selectedActor];
-      if (scryfallMode) {
-        btn.classList.add('border-indigo-500/60', 'text-indigo-300', 'bg-indigo-500/10');
-        btn.classList.remove('border-zinc-700', 'text-zinc-400', 'bg-zinc-950');
-        dot.classList.remove('bg-zinc-600');
-        dot.classList.add('bg-indigo-400');
-        label.textContent = '(buscando en todo Scryfall)';
-      } else {
-        btn.classList.remove('border-indigo-500/60', 'text-indigo-300', 'bg-indigo-500/10');
-        btn.classList.add('border-zinc-700', 'text-zinc-400', 'bg-zinc-950');
-        dot.classList.add('bg-zinc-600');
-        dot.classList.remove('bg-indigo-400');
-        label.textContent = `(deck de ${actor.name}: ${actor.cards.length} cartas)`;
-      }
+      const label = document.getElementById('card-source-label');
+      setToggleBtn(document.getElementById('btn-steal-toggle'), document.getElementById('steal-dot'),
+        stealMode, 'border-amber-500/60', 'text-amber-300', 'bg-amber-500/10', 'bg-amber-400');
+      setToggleBtn(document.getElementById('btn-scryfall-toggle'), document.getElementById('scryfall-dot'),
+        scryfallMode, 'border-indigo-500/60', 'text-indigo-300', 'bg-indigo-500/10', 'bg-indigo-400');
+      if (scryfallMode) label.textContent = '(buscando en todo Scryfall)';
+      else if (stealMode) label.textContent = '(Steal: decks ajenos al turno)';
+      else label.textContent = `(deck de ${actor.name}: ${actor.cards.length} cartas)`;
     }
 
     /* =======================================================================
        10. SMART AUTOCOMPLETE (DECKLIST + SCRYFALL API)
        ======================================================================= */
+    function filterCards(cards, query) {
+      const q = query.toLowerCase();
+      const starts = [];
+      const contains = [];
+      for (const card of cards) {
+        const c = card.toLowerCase();
+        if (c.startsWith(q)) starts.push(card);
+        else if (c.includes(q)) contains.push(card);
+      }
+      return [...starts, ...contains].slice(0, 12);
+    }
+
+    function cardsFromOtherDecks() {
+      const seen = new Set();
+      const out = [];
+      for (const id of SEAT_IDS) {
+        if (id === state.activePlayer) continue;
+        for (const card of state.players[id].cards || []) {
+          const k = card.toLowerCase();
+          if (seen.has(k)) continue;
+          seen.add(k);
+          out.push(card);
+        }
+      }
+      return out;
+    }
+
     function handleCardInput() {
       const input = document.getElementById('input-card');
-      const rawVal = input.value;
-      const trimmed = rawVal.trim();
-
-      if (!trimmed) {
-        closeAutocomplete();
-        return;
-      }
-
+      const trimmed = input.value.trim();
+      if (!trimmed) { closeAutocomplete(); return; }
       const useScryfall = scryfallMode || trimmed.startsWith('*');
       const query = trimmed.startsWith('*') ? trimmed.slice(1).trim() : trimmed;
-
       if (useScryfall) {
-        if (query.length < 2) {
-          closeAutocomplete();
-          return;
-        }
+        if (query.length < 2) { closeAutocomplete(); return; }
         fetchScryfallAutocomplete(query);
-      } else {
-        const actorCards = state.players[state.selectedActor].cards || [];
-        const qLower = query.toLowerCase();
-        const starts = [];
-        const contains = [];
-
-        for (const card of actorCards) {
-          const cLower = card.toLowerCase();
-          if (cLower.startsWith(qLower)) {
-            starts.push(card);
-          } else if (cLower.includes(qLower)) {
-            contains.push(card);
-          }
-        }
-
-        const results = [...starts, ...contains].slice(0, 12);
-        renderAutocomplete(results, 'deck');
+        return;
       }
+      const pool = stealMode ? cardsFromOtherDecks() : (state.players[state.selectedActor].cards || []);
+      renderAutocomplete(filterCards(pool, query), stealMode ? 'steal' : 'deck');
     }
 
     function fetchScryfallAutocomplete(query) {
@@ -1375,8 +1405,9 @@ Deck
       acSuggestions = items;
 
       if (!items.length) {
-        if (source === 'deck') {
-          listEl.innerHTML = `<li class="px-3.5 py-2.5 text-xs text-zinc-500">Sin coincidencias en el deck. Escribe <span class="font-mono text-indigo-400">*nombre</span> para buscar en Scryfall.</li>`;
+        if (source === 'deck' || source === 'steal') {
+          const tip = source === 'steal' ? 'Sin coincidencias en decks ajenos.' : 'Sin coincidencias en el deck.';
+          listEl.innerHTML = `<li class="px-3.5 py-2.5 text-xs text-zinc-500">${tip} Escribe <span class="font-mono text-indigo-400">*nombre</span> para Scryfall.</li>`;
           listEl.classList.remove('hidden');
           acOpen = true;
           acIndex = -1;
@@ -1398,7 +1429,7 @@ Deck
           }"
         >
           <span class="truncate font-medium">${escapeHtml(card)}</span>
-          <span class="text-[10px] font-mono uppercase ml-2 shrink-0 ${idx === acIndex ? 'text-indigo-200' : 'text-zinc-500'}">${source === 'scryfall' ? 'Scryfall' : 'Deck'}</span>
+          <span class="text-[10px] font-mono uppercase ml-2 shrink-0 ${idx === acIndex ? 'text-indigo-200' : 'text-zinc-500'}">${source === 'scryfall' ? 'Scryfall' : source === 'steal' ? 'Steal' : 'Deck'}</span>
         </li>
       `).join('');
       listEl.classList.remove('hidden');
@@ -1464,6 +1495,7 @@ Deck
         type: state.selectedEventType,
         card: cardName,
         note: note,
+        stolen: !!stealMode,
         timestamp: formatDuration(getElapsedSeconds()),
         createdAt: new Date().toISOString(),
       };
@@ -1498,6 +1530,7 @@ Deck
       document.getElementById('edit-type').value = ev.type;
       document.getElementById('edit-card').value = ev.card || '';
       document.getElementById('edit-note').value = ev.note || '';
+      document.getElementById('edit-stolen').checked = !!ev.stolen;
 
       const playerOpts = SEAT_IDS.map((id) => `<option value="${id}">${id}: ${escapeHtml(state.players[id].name)}</option>`).join('');
       const activeSel = document.getElementById('edit-active-player');
@@ -1522,6 +1555,7 @@ Deck
       ev.actor = document.getElementById('edit-actor').value;
       ev.card = document.getElementById('edit-card').value.trim();
       ev.note = document.getElementById('edit-note').value.trim();
+      ev.stolen = document.getElementById('edit-stolen').checked;
 
       saveCurrentState();
       closeModal('modal-edit');
@@ -1662,6 +1696,7 @@ Deck
                       </span>
 
                       <span class="px-2 py-0.5 rounded-md text-[11px] font-medium border shrink-0 ${typeObj.badge}">${typeObj.label}</span>
+                      ${ev.stolen ? '<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold border shrink-0 bg-amber-500/15 text-amber-300 border-amber-500/40">Steal</span>' : ''}
 
                       ${ev.card ? `
                         <button
@@ -1906,7 +1941,8 @@ Deck
           const actorName = state.players[ev.actor]?.name || ev.actor;
           const cardPart = ev.card ? ` **${ev.card}**` : '';
           const notePart = ev.note ? (ev.card ? ` — ${ev.note}` : ` ${ev.note}`) : '';
-          lines.push(`- \`${ev.timestamp}\` **[${ev.actor} ${actorName}]** \`${ev.type}\`${cardPart}${notePart}`);
+          const stealPart = ev.stolen ? ' (Steal)' : '';
+          lines.push(`- \`${ev.timestamp}\` **[${ev.actor} ${actorName}]** \`${ev.type}\`${stealPart}${cardPart}${notePart}`);
         });
       }
 
@@ -2173,10 +2209,13 @@ Deck
         }
         if (currentView !== 'live') return;
         if (!(e.altKey && !e.ctrlKey && !e.metaKey)) return;
+        const eventByCode = Object.fromEntries(EVENT_TYPES.map((t) => [t.code, () => selectEventType(t.id)]));
         const actions = {
           Digit1: () => selectActor('P1'), Digit2: () => selectActor('P2'),
           Digit3: () => selectActor('P3'), Digit4: () => selectActor('P4'),
-          KeyN: () => nextTurn(), KeyS: () => toggleScryfallMode(), KeyT: () => toggleTimer(),
+          Space: () => nextTurn(), KeyP: () => toggleTimer(),
+          KeyS: () => toggleStealMode(), KeyG: () => toggleScryfallMode(),
+          ...eventByCode,
         };
         const action = actions[e.code];
         if (!action) return;
@@ -2194,15 +2233,18 @@ Deck
         el.title = el.dataset.shortcutTitle.replace('{mod}', MOD_KEY);
       });
       const kbd = document.getElementById('kbd-next-turn');
-      if (kbd) kbd.textContent = `${MOD_KEY}+N`;
+      if (kbd) kbd.textContent = `${MOD_KEY}+Space`;
       const hints = document.getElementById('shortcut-hints');
       if (!hints) return;
+      const eventKeys = EVENT_TYPES.map((t) => t.key).join('');
       hints.innerHTML = [
-        `${shortcutKbd(MOD_KEY + '+1..4')} Cambiar Actor`,
-        `${shortcutKbd(MOD_KEY + '+N')} Siguiente Turno`,
-        `${shortcutKbd(MOD_KEY + '+S')} Scryfall`,
-        `${shortcutKbd(MOD_KEY + '+T')} Cronómetro`,
-        `${shortcutKbd('↑/↓/↵')} Elegir carta`,
+        `${shortcutKbd(MOD_KEY + '+1..4')} Actor`,
+        `${shortcutKbd(MOD_KEY + '+L/C/T/I/F/N')} Evento (${eventKeys})`,
+        `${shortcutKbd(MOD_KEY + '+Space')} Siguiente Turno`,
+        `${shortcutKbd(MOD_KEY + '+P')} Cronómetro`,
+        `${shortcutKbd(MOD_KEY + '+S')} Steal`,
+        `${shortcutKbd(MOD_KEY + '+G')} Scryfall`,
+        `${shortcutKbd('↑/↓/↵')} Carta`,
       ].map((t) => `<span>${t}</span>`).join('');
     }
 
