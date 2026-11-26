@@ -1,0 +1,56 @@
+# Commander Spotter
+
+Bitácora rápida de partidas **Magic: The Gathering — Commander** (4 jugadores). Una sola página HTML, sin build ni servidor: abre el archivo y captura la mesa en vivo.
+
+## Cómo usarlo
+
+```bash
+open index.html
+```
+
+O sirve el archivo con cualquier static server. Requiere conexión para Tailwind/Fonts (CDN) y para búsqueda Scryfall opcional.
+
+## Flujo
+
+1. **Setup** — Título, fecha, notas; nombre, comandante, vida inicial y decklist (Moxfield/Archidekt) por asiento P1–P4.
+2. **Captura** — Cronómetro, turnos, vida, eventos (Land, Cast, Trigger, Interaction, Combat/Life, Note) con autocomplete local o Scryfall.
+3. **Historial / Exportar** — Archiva partidas en el navegador; exporta Markdown o JSON; importa JSON.
+
+## Atajos (vista Captura)
+
+| Atajo | Acción |
+|-------|--------|
+| `⌥/Alt + 1…4` | Actor P1–P4 |
+| `⌥/Alt + N` | Siguiente turno |
+| `⌥/Alt + S` | Modo Scryfall |
+| `⌥/Alt + T` | Play/pausa cronómetro |
+| `↑` `↓` `↵` | Autocomplete de cartas |
+| `Esc` | Cerrar modales |
+
+En macOS el modificador se muestra como `⌥` (Option).
+
+## Datos
+
+- **Actual:** `localStorage` → `commander_spotter_current_v1`
+- **Historial:** `commander_spotter_history_v1`
+- **Export JSON:** schema `commander-spotter-v1`
+- Cronómetro con precisión de milisegundos (`HH:MM:SS.mmm`); timestamps de eventos usan el mismo formato
+
+## Stack
+
+- [`index.html`](index.html) — UI + lógica (vanilla JS)
+- Tailwind CSS + Google Fonts (CDN)
+- Scryfall autocomplete API (opcional, con `*` o toggle)
+
+## Estructura del código (secciones en `index.html`)
+
+1. Constantes y paletas de asiento  
+2. Estado de la partida  
+3. Parseo de decklists  
+4. Mesa de ejemplo  
+5. Persistencia  
+6–7. Vistas Setup / Live  
+8. Cronómetro y turnos  
+9–12. Captura, autocomplete, timeline  
+13–15. Historial, export/import  
+16–18. UI helpers, atajos, init  

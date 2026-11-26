@@ -1,0 +1,2225 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Commander Spotter — Bitácora de Partidas</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* Custom subtle scrollbars for dark theme */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #09090b;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #27272a;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3f3f46;
+    }
+  </style>
+</head>
+<body class="bg-zinc-950 text-zinc-100 font-sans antialiased min-h-screen flex flex-col selection:bg-indigo-500/30 selection:text-indigo-200">
+
+  <!-- ===================================================================== -->
+  <!-- STICKY TOP BAR                                                        -->
+  <!-- ===================================================================== -->
+  <header class="sticky top-0 z-30 bg-zinc-950/90 backdrop-blur-md border-b border-zinc-800/80">
+    <div class="max-w-7xl mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+      <!-- Brand & Match Title -->
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-lg shadow-indigo-500/20 shrink-0">
+          <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2m6-2a10 10 0 11-20 0 10 10 0 0120 0z" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-sm sm:text-base font-bold tracking-tight text-white truncate">Commander Spotter</h1>
+            <span id="header-match-title" class="hidden md:inline-block text-xs text-zinc-400 bg-zinc-900 border border-zinc-800 px-2 py-0.5 rounded-md truncate max-w-[200px]">Mesa Commander #1</span>
+          </div>
+          <p class="text-[11px] text-zinc-500 hidden sm:block">Bitácora rápida de partidas MTG Commander</p>
+        </div>
+      </div>
+
+      <!-- Center Controls: Stopwatch & Turn Controller (Visible in Live View) -->
+      <div id="live-topbar-controls" class="flex flex-wrap items-center gap-2 sm:gap-3">
+        <!-- Global Stopwatch -->
+        <div class="flex items-center gap-1.5 bg-zinc-900 border border-zinc-800 rounded-xl px-2.5 py-1.5">
+          <span id="timer-display" class="font-mono text-sm sm:text-base font-semibold text-zinc-100 tabular-nums tracking-tight px-1">00:00:00.000</span>
+          <button id="btn-timer-toggle" onclick="toggleTimer()" title="Iniciar / Pausar cronómetro" data-shortcut-title="Iniciar / Pausar cronómetro ({mod}+T)" class="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-emerald-400 transition cursor-pointer">
+            <svg id="icon-timer-play" class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z" /></svg>
+            <svg id="icon-timer-pause" class="w-3.5 h-3.5 hidden" fill="currentColor" viewBox="0 0 20 20"><path d="M5.75 3a.75.75 0 00-.75.75v12.5c0 .414.336.75.75.75h1.5a.75.75 0 00.75-.75V3.75A.75.75 0 007.25 3h-1.5zM12.75 3a.75.75 0 00-.75.75v12.5c0 .414.336.75.75.75h1.5a.75.75 0 00.75-.75V3.75a.75.75 0 00-.75-.75h-1.5z" /></svg>
+          </button>
+          <button onclick="confirmResetTimer()" title="Reiniciar cronómetro" class="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-zinc-200 transition cursor-pointer">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
+          </button>
+        </div>
+
+        <!-- Turn & Active Player Indicator -->
+        <div class="flex items-center gap-1.5 bg-zinc-900 border border-zinc-800 rounded-xl px-2.5 py-1.5">
+          <div class="flex items-center gap-1">
+            <button onclick="adjustTurn(-1)" title="Turno anterior" class="w-6 h-6 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-white flex items-center justify-center text-xs font-bold transition cursor-pointer">−</button>
+            <span id="turn-badge" class="font-mono text-xs sm:text-sm font-bold text-white px-1.5">T1</span>
+            <button onclick="adjustTurn(1)" title="Aumentar turno manualmente" class="w-6 h-6 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-white flex items-center justify-center text-xs font-bold transition cursor-pointer">+</button>
+          </div>
+          <span class="text-zinc-700">|</span>
+          <select id="active-player-select" onchange="setActivePlayerManual(this.value)" title="Cambiar jugador activo manualmente (ej. turnos extra)" class="bg-zinc-950 text-xs font-semibold rounded-lg border border-zinc-700 px-2 py-1 focus:outline-none focus:border-indigo-500 cursor-pointer">
+            <!-- Populated dynamically -->
+          </select>
+          <button id="btn-next-turn" onclick="nextTurn()" title="Avanzar al siguiente jugador" data-shortcut-title="Avanzar al siguiente jugador ({mod}+N)" class="ml-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm shadow-indigo-500/20 transition cursor-pointer">
+            <span>Siguiente Turno</span>
+            <kbd id="kbd-next-turn" class="hidden lg:inline-block text-[10px] font-mono bg-indigo-800/80 text-indigo-200 px-1.5 py-0.5 rounded">Alt+N</kbd>
+          </button>
+        </div>
+      </div>
+
+      <!-- Right Navigation Actions -->
+      <div class="flex items-center gap-1.5">
+        <button id="btn-nav-setup" onclick="switchView('setup')" class="px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 hover:text-white transition cursor-pointer">
+          Setup
+        </button>
+        <button id="btn-nav-live" onclick="switchView('live')" class="hidden px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer">
+          Ir a Captura
+        </button>
+        <button onclick="openHistoryModal()" class="px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 hover:text-white transition cursor-pointer">
+          Historial
+        </button>
+        <button onclick="openExportModal()" class="px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-emerald-400 hover:text-emerald-300 transition cursor-pointer">
+          Exportar
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- MAIN CONTENT CONTAINER                                                -->
+  <!-- ===================================================================== -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-5 py-4 sm:py-6">
+
+    <!-- =================================================================== -->
+    <!-- VIEW 1: SETUP (CONFIGURACIÓN DE MESA)                               -->
+    <!-- =================================================================== -->
+    <section id="view-setup" class="space-y-5">
+      <!-- Setup Header Banner -->
+      <div class="bg-zinc-900/70 border border-zinc-800 rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-lg sm:text-xl font-bold text-white">Configuración de Mesa</h2>
+          <p class="text-xs sm:text-sm text-zinc-400 mt-0.5">
+            Precarga los 4 decks en formato Moxfield/Archidekt para habilitar el autocompletado instantáneo durante la partida.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="loadSampleTable()" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs sm:text-sm font-semibold transition cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
+            Cargar mesa de ejemplo
+          </button>
+          <label class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-200 text-xs sm:text-sm font-medium transition cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>
+            Importar JSON
+            <input type="file" id="import-json-input" accept=".json,application/json" class="hidden" onchange="handleImportJSON(event)" />
+          </label>
+          <button onclick="startOrResumeMatch()" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-semibold shadow-lg shadow-indigo-600/20 transition cursor-pointer">
+            <span>Iniciar / Volver a la Partida</span>
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" /></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Match Metadata Card -->
+      <div class="bg-zinc-900/50 border border-zinc-800 rounded-2xl p-4 sm:p-5 grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div>
+          <label class="block text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-1.5">Título de la Partida</label>
+          <input id="setup-title" type="text" placeholder="Ej. Mesa Commander #1 — Liga Viernes" oninput="updateMetadataFromSetup()" class="w-full bg-zinc-950 border border-zinc-800 focus:border-indigo-500 rounded-xl px-3 py-2 text-sm text-white placeholder-zinc-600 focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-1.5">Fecha</label>
+          <input id="setup-date" type="date" oninput="updateMetadataFromSetup()" class="w-full bg-zinc-950 border border-zinc-800 focus:border-indigo-500 rounded-xl px-3 py-2 text-sm text-white focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-1.5">Notas Iniciales / Reglas de Mesa</label>
+          <input id="setup-notes" type="text" placeholder="Ej. Bracket 3, Mulligan amigable, sin proxies" oninput="updateMetadataFromSetup()" class="w-full bg-zinc-950 border border-zinc-800 focus:border-indigo-500 rounded-xl px-3 py-2 text-sm text-white placeholder-zinc-600 focus:outline-none" />
+        </div>
+      </div>
+
+      <!-- 4 Player Setup Cards -->
+      <div id="setup-players-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Rendered dynamically by renderSetupPlayers() -->
+      </div>
+
+      <!-- Bottom CTA -->
+      <div class="flex justify-end pt-2">
+        <button onclick="startOrResumeMatch()" class="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold shadow-lg shadow-indigo-600/20 transition cursor-pointer">
+          <span>Iniciar / Volver a la Partida</span>
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" /></svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- VIEW 2: LIVE LOGGER & TIMELINE                                      -->
+    <!-- =================================================================== -->
+    <section id="view-live" class="hidden space-y-4">
+
+      <!-- 4-Player Compact Strip -->
+      <div id="live-players-strip" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <!-- Rendered dynamically by renderPlayersStrip() -->
+      </div>
+
+      <!-- Rapid Capture Console -->
+      <div class="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-3.5 sm:p-4 shadow-xl space-y-3">
+        <!-- Top Row: Actor Pills & Event Type Pills -->
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <!-- Actor Selector -->
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mr-1">Actor:</span>
+            <div id="capture-actor-pills" class="flex flex-wrap items-center gap-1.5">
+              <!-- Rendered dynamically -->
+            </div>
+          </div>
+
+          <!-- Event Type Selector -->
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mr-1">Evento:</span>
+            <div id="capture-type-pills" class="flex flex-wrap items-center gap-1">
+              <!-- Rendered dynamically -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Row: Smart Card Input + Note Input + Submit -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-start">
+          <!-- Card Autocomplete Input -->
+          <div class="lg:col-span-5 relative">
+            <div class="flex items-center justify-between mb-1">
+              <label for="input-card" class="text-[11px] font-medium text-zinc-400">
+                Carta <span id="card-source-label" class="text-zinc-500">(filtrando deck del actor)</span>
+              </label>
+              <button type="button" id="btn-scryfall-toggle" onclick="toggleScryfallMode()" title="Activar búsqueda global en Scryfall o escribe * al inicio" data-shortcut-title="Activar búsqueda global en Scryfall ({mod}+S) o escribe * al inicio" class="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md border border-zinc-700 bg-zinc-950 text-zinc-400 hover:text-zinc-200 transition cursor-pointer">
+                <span id="scryfall-dot" class="w-1.5 h-1.5 rounded-full bg-zinc-600"></span>
+                <span>Scryfall (*)</span>
+              </button>
+            </div>
+            <div class="relative">
+              <input
+                id="input-card"
+                type="text"
+                autocomplete="off"
+                placeholder="Escribe carta del deck o *Carta para Scryfall..."
+                class="w-full bg-zinc-950 border border-zinc-700 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none"
+              />
+              <span id="scryfall-spinner" class="hidden absolute right-3 top-1/2 -translate-y-1/2">
+                <svg class="animate-spin h-4 w-4 text-indigo-400" fill="none" viewBox="0 0 24 24">
+                  <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                  <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                </svg>
+              </span>
+              <!-- Autocomplete Dropdown -->
+              <ul id="autocomplete-list" class="hidden absolute left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-zinc-900 border border-zinc-700 rounded-xl shadow-2xl z-40 divide-y divide-zinc-800/60">
+                <!-- Populated dynamically -->
+              </ul>
+            </div>
+          </div>
+
+          <!-- Note / Detail Input -->
+          <div class="lg:col-span-5">
+            <label for="input-note" class="block text-[11px] font-medium text-zinc-400 mb-1">
+              Nota / Detalle <span class="text-zinc-600">(objetivo, respuesta, acuerdo político, etc.)</span>
+            </label>
+            <input
+              id="input-note"
+              type="text"
+              autocomplete="off"
+              placeholder="Ej. Overload en end step, Objetivo: Sol Ring, Olvidó trigger..."
+              class="w-full bg-zinc-950 border border-zinc-700 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none"
+            />
+          </div>
+
+          <!-- Submit Button -->
+          <div class="lg:col-span-2 lg:pt-[22px]">
+            <button id="btn-log-event" onclick="submitEvent()" class="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white text-sm font-semibold shadow-md shadow-indigo-600/20 flex items-center justify-center gap-1.5 transition cursor-pointer">
+              <span>Registrar</span>
+              <kbd class="text-[10px] font-mono bg-indigo-800/80 text-indigo-200 px-1.5 py-0.5 rounded">↵</kbd>
+            </button>
+          </div>
+        </div>
+
+        <!-- Keyboard Shortcuts Footer Hint -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-zinc-800/80 text-[11px] text-zinc-500">
+          <div id="shortcut-hints" class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span><kbd class="font-mono bg-zinc-800 text-zinc-300 px-1 py-0.5 rounded">Alt+1..4</kbd> Cambiar Actor</span>
+            <span><kbd class="font-mono bg-zinc-800 text-zinc-300 px-1 py-0.5 rounded">Alt+N</kbd> Siguiente Turno</span>
+            <span><kbd class="font-mono bg-zinc-800 text-zinc-300 px-1 py-0.5 rounded">Alt+S</kbd> Scryfall</span>
+            <span><kbd class="font-mono bg-zinc-800 text-zinc-300 px-1 py-0.5 rounded">Alt+T</kbd> Cronómetro</span>
+            <span><kbd class="font-mono bg-zinc-800 text-zinc-300 px-1 py-0.5 rounded">↑/↓/↵</kbd> Elegir carta</span>
+          </div>
+          <span id="autosave-indicator" class="text-emerald-500/80 font-mono">Autoguardado</span>
+        </div>
+      </div>
+
+      <!-- Stats & Filter Bar -->
+      <div class="bg-zinc-900/50 border border-zinc-800 rounded-2xl p-3 sm:p-4 space-y-3">
+        <!-- Mini Stats Row -->
+        <div id="stats-summary-bar" class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <!-- Rendered dynamically -->
+        </div>
+
+        <!-- Search & Filters -->
+        <div class="flex flex-col md:flex-row items-stretch md:items-center gap-2">
+          <div class="relative flex-1">
+            <svg class="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z" /></svg>
+            <input id="filter-search" type="text" oninput="renderTimeline()" placeholder="Buscar carta, nota o jugador en la bitácora..." class="w-full bg-zinc-950 border border-zinc-800 focus:border-indigo-500 rounded-xl pl-9 pr-3 py-2 text-xs sm:text-sm text-white placeholder-zinc-500 focus:outline-none" />
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="filter-player" onchange="renderTimeline()" class="bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs sm:text-sm text-zinc-200 focus:outline-none focus:border-indigo-500 cursor-pointer">
+              <option value="ALL">Todos los jugadores</option>
+              <!-- Options populated dynamically -->
+            </select>
+            <select id="filter-type" onchange="renderTimeline()" class="bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs sm:text-sm text-zinc-200 focus:outline-none focus:border-indigo-500 cursor-pointer">
+              <option value="ALL">Todos los eventos</option>
+              <option value="Land">Land</option>
+              <option value="Cast">Cast</option>
+              <option value="Trigger">Trigger</option>
+              <option value="Interaction">Interaction</option>
+              <option value="Combat/Life">Combat/Life</option>
+              <option value="Note">Note</option>
+            </select>
+            <button id="btn-sort-order" onclick="toggleSortOrder()" class="px-3 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 text-xs sm:text-sm text-zinc-300 font-medium transition cursor-pointer whitespace-nowrap">
+              ↓ Recientes arriba
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Timeline Container -->
+      <div id="timeline-container" class="space-y-4 pb-12">
+        <!-- Rendered dynamically by renderTimeline() -->
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: CARD IMAGE PREVIEW (SCRYFALL)                                  -->
+  <!-- ===================================================================== -->
+  <div id="modal-card" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onclick="closeModalOnBackdrop(event, 'modal-card')">
+    <div class="bg-zinc-900 border border-zinc-800 rounded-2xl max-w-sm w-full overflow-hidden shadow-2xl">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-zinc-800">
+        <h3 id="modal-card-title" class="text-sm font-bold text-white truncate pr-2">Carta</h3>
+        <button onclick="closeModal('modal-card')" class="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+      <div class="p-4 flex flex-col items-center justify-center min-h-[380px] bg-zinc-950/60 relative">
+        <div id="modal-card-loading" class="flex flex-col items-center gap-2 text-zinc-400 text-xs">
+          <svg class="animate-spin h-7 w-7 text-indigo-400" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+          </svg>
+          <span>Consultando Scryfall...</span>
+        </div>
+        <img id="modal-card-img" src="" alt="" class="hidden rounded-xl shadow-2xl max-h-[460px] w-auto object-contain" />
+        <div id="modal-card-error" class="hidden text-center space-y-2 px-4">
+          <div class="w-12 h-12 rounded-full bg-zinc-800 text-zinc-400 flex items-center justify-center mx-auto">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+          </div>
+          <p class="text-sm font-medium text-zinc-300">No se encontró la imagen exacta en Scryfall</p>
+          <p class="text-xs text-zinc-500">Puede tratarse de un token personalizado o un nombre abreviado.</p>
+        </div>
+      </div>
+      <div class="px-4 py-2.5 border-t border-zinc-800 flex items-center justify-between text-xs">
+        <a id="modal-card-scryfall-link" href="#" target="_blank" rel="noopener noreferrer" class="text-indigo-400 hover:text-indigo-300 font-medium">Abrir en Scryfall ↗</a>
+        <button onclick="closeModal('modal-card')" class="px-3 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 cursor-pointer">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: EDIT EVENT                                                     -->
+  <!-- ===================================================================== -->
+  <div id="modal-edit" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onclick="closeModalOnBackdrop(event, 'modal-edit')">
+    <div class="bg-zinc-900 border border-zinc-800 rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-zinc-800">
+        <h3 class="text-base font-bold text-white">Editar Evento</h3>
+        <button onclick="closeModal('modal-edit')" class="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 cursor-pointer">✕</button>
+      </div>
+      <div class="p-5 space-y-3.5">
+        <input type="hidden" id="edit-event-id" />
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-zinc-400 mb-1">Turno</label>
+            <input id="edit-turn" type="number" min="1" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-white font-mono" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-zinc-400 mb-1">Timestamp</label>
+            <input id="edit-timestamp" type="text" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-white font-mono" />
+          </div>
+          <div class="col-span-2 sm:col-span-1">
+            <label class="block text-xs font-medium text-zinc-400 mb-1">Tipo</label>
+            <select id="edit-type" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-white">
+              <option value="Land">Land</option>
+              <option value="Cast">Cast</option>
+              <option value="Trigger">Trigger</option>
+              <option value="Interaction">Interaction</option>
+              <option value="Combat/Life">Combat/Life</option>
+              <option value="Note">Note</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-zinc-400 mb-1">Jugador Activo (Turno de)</label>
+            <select id="edit-active-player" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-white"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-zinc-400 mb-1">Actor (Quién realizó la acción)</label>
+            <select id="edit-actor" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-white"></select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-zinc-400 mb-1">Carta (opcional)</label>
+          <input id="edit-card" type="text" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-white" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-zinc-400 mb-1">Nota / Detalle</label>
+          <textarea id="edit-note" rows="2" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-white"></textarea>
+        </div>
+      </div>
+      <div class="px-5 py-3.5 border-t border-zinc-800 flex justify-end gap-2">
+        <button onclick="closeModal('modal-edit')" class="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sm text-zinc-200 cursor-pointer">Cancelar</button>
+        <button onclick="saveEditedEvent()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-semibold text-white cursor-pointer">Guardar cambios</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: HISTORY (HISTORIAL DE PARTIDAS)                                -->
+  <!-- ===================================================================== -->
+  <div id="modal-history" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onclick="closeModalOnBackdrop(event, 'modal-history')">
+    <div class="bg-zinc-900 border border-zinc-800 rounded-2xl max-w-3xl w-full max-h-[88vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-zinc-800">
+        <div>
+          <h3 class="text-base font-bold text-white">Historial de Partidas</h3>
+          <p class="text-xs text-zinc-400">Archiva la partida actual o carga partidas anteriores para consultarlas.</p>
+        </div>
+        <button onclick="closeModal('modal-history')" class="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 cursor-pointer">✕</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-5 flex-1">
+        <!-- Archive Current Match Box -->
+        <div class="bg-zinc-950/70 border border-zinc-800 rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h4 class="text-sm font-semibold text-indigo-300">Guardar / Archivar partida actual</h4>
+            <button onclick="confirmNewBlankMatch()" class="text-xs text-zinc-400 hover:text-rose-400 underline cursor-pointer">Nueva partida en blanco</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs text-zinc-400 mb-1">Ganador (opcional)</label>
+              <select id="archive-winner" class="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-xs sm:text-sm text-white"></select>
+            </div>
+            <div>
+              <label class="block text-xs text-zinc-400 mb-1">Nota de cierre (opcional)</label>
+              <input id="archive-closing-note" type="text" placeholder="Ej. Ganó por combo de Thassa's Oracle en T7" class="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-xs sm:text-sm text-white placeholder-zinc-500" />
+            </div>
+          </div>
+          <div class="flex justify-end">
+            <button onclick="archiveCurrentMatch()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold transition cursor-pointer">
+              Guardar en Historial
+            </button>
+          </div>
+        </div>
+
+        <!-- Saved Matches List -->
+        <div class="space-y-2.5">
+          <h4 class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Partidas Guardadas (<span id="history-count">0</span>)</h4>
+          <div id="history-list" class="space-y-2">
+            <!-- Rendered dynamically -->
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: EXPORT (MARKDOWN / JSON)                                       -->
+  <!-- ===================================================================== -->
+  <div id="modal-export" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onclick="closeModalOnBackdrop(event, 'modal-export')">
+    <div class="bg-zinc-900 border border-zinc-800 rounded-2xl max-w-3xl w-full max-h-[88vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-zinc-800">
+        <div>
+          <h3 class="text-base font-bold text-white">Exportar Bitácora</h3>
+          <p class="text-xs text-zinc-400">Copia o descarga la partida en Markdown legible o JSON estructurado.</p>
+        </div>
+        <button onclick="closeModal('modal-export')" class="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 cursor-pointer">✕</button>
+      </div>
+
+      <!-- Format Tabs -->
+      <div class="px-5 pt-3 flex items-center justify-between border-b border-zinc-800">
+        <div class="flex gap-1">
+          <button id="tab-export-md" onclick="setExportTab('md')" class="px-4 py-2 text-xs sm:text-sm font-semibold border-b-2 border-indigo-500 text-white cursor-pointer">Markdown (.md)</button>
+          <button id="tab-export-json" onclick="setExportTab('json')" class="px-4 py-2 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-zinc-400 hover:text-zinc-200 cursor-pointer">JSON (.json)</button>
+        </div>
+        <div class="flex items-center gap-2 pb-2">
+          <button onclick="copyExportContent()" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-zinc-100 transition cursor-pointer">Copiar</button>
+          <button onclick="downloadExportContent()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition cursor-pointer">Descargar</button>
+        </div>
+      </div>
+
+      <div class="p-5 flex-1 overflow-hidden flex flex-col">
+        <textarea id="export-preview" readonly class="w-full flex-1 min-h-[340px] bg-zinc-950 border border-zinc-800 rounded-xl p-4 font-mono text-xs text-zinc-200 focus:outline-none resize-none"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: CUSTOM CONFIRMATION (NO NATIVE confirm())                      -->
+  <!-- ===================================================================== -->
+  <div id="modal-confirm" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-zinc-900 border border-zinc-800 rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4">
+      <h3 id="confirm-title" class="text-base font-bold text-white">Confirmar acción</h3>
+      <p id="confirm-message" class="text-sm text-zinc-400"></p>
+      <div class="flex justify-end gap-2 pt-1">
+        <button onclick="closeConfirmModal()" class="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sm text-zinc-200 cursor-pointer">Cancelar</button>
+        <button id="confirm-accept-btn" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-sm font-semibold text-white cursor-pointer">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- TOAST NOTIFICATION                                                    -->
+  <!-- ===================================================================== -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ===================================================================== -->
+  <!-- APPLICATION JAVASCRIPT                                                -->
+  <!-- ===================================================================== -->
+  <script>
+    /* =======================================================================
+       1. CONSTANTS & SEAT COLOR PALETTES
+       ======================================================================= */
+    const STORAGE_KEY_CURRENT = 'commander_spotter_current_v1';
+    const STORAGE_KEY_HISTORY = 'commander_spotter_history_v1';
+
+    const SEAT_IDS = ['P1', 'P2', 'P3', 'P4'];
+
+    const SEAT_STYLES = {
+      P1: {
+        name: 'Ámbar',
+        badge: 'bg-amber-500/15 text-amber-300 border-amber-500/40',
+        pillActive: 'bg-amber-500 text-zinc-950 border-amber-400 font-bold',
+        pillIdle: 'bg-zinc-950 text-amber-300/80 border-zinc-800 hover:border-amber-500/50',
+        ring: 'ring-2 ring-amber-400 border-amber-400/80',
+        activeGlow: 'border-amber-400 bg-amber-500/10',
+        dot: 'bg-amber-400',
+        text: 'text-amber-300',
+        borderLeft: 'border-l-amber-400',
+      },
+      P2: {
+        name: 'Azul cielo',
+        badge: 'bg-sky-500/15 text-sky-300 border-sky-500/40',
+        pillActive: 'bg-sky-500 text-zinc-950 border-sky-400 font-bold',
+        pillIdle: 'bg-zinc-950 text-sky-300/80 border-zinc-800 hover:border-sky-500/50',
+        ring: 'ring-2 ring-sky-400 border-sky-400/80',
+        activeGlow: 'border-sky-400 bg-sky-500/10',
+        dot: 'bg-sky-400',
+        text: 'text-sky-300',
+        borderLeft: 'border-l-sky-400',
+      },
+      P3: {
+        name: 'Esmeralda',
+        badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
+        pillActive: 'bg-emerald-500 text-zinc-950 border-emerald-400 font-bold',
+        pillIdle: 'bg-zinc-950 text-emerald-300/80 border-zinc-800 hover:border-emerald-500/50',
+        ring: 'ring-2 ring-emerald-400 border-emerald-400/80',
+        activeGlow: 'border-emerald-400 bg-emerald-500/10',
+        dot: 'bg-emerald-400',
+        text: 'text-emerald-300',
+        borderLeft: 'border-l-emerald-400',
+      },
+      P4: {
+        name: 'Rosa',
+        badge: 'bg-rose-500/15 text-rose-300 border-rose-500/40',
+        pillActive: 'bg-rose-500 text-zinc-950 border-rose-400 font-bold',
+        pillIdle: 'bg-zinc-950 text-rose-300/80 border-zinc-800 hover:border-rose-500/50',
+        ring: 'ring-2 ring-rose-400 border-rose-400/80',
+        activeGlow: 'border-rose-400 bg-rose-500/10',
+        dot: 'bg-rose-400',
+        text: 'text-rose-300',
+        borderLeft: 'border-l-rose-400',
+      },
+    };
+
+    const EVENT_TYPES = [
+      { id: 'Land', label: 'Land', badge: 'bg-lime-500/15 text-lime-300 border-lime-500/30', active: 'bg-lime-500 text-zinc-950 border-lime-400 font-bold' },
+      { id: 'Cast', label: 'Cast', badge: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30', active: 'bg-indigo-500 text-white border-indigo-400 font-bold' },
+      { id: 'Trigger', label: 'Trigger', badge: 'bg-violet-500/15 text-violet-300 border-violet-500/30', active: 'bg-violet-500 text-white border-violet-400 font-bold' },
+      { id: 'Interaction', label: 'Interaction', badge: 'bg-red-500/15 text-red-300 border-red-500/30', active: 'bg-red-500 text-white border-red-400 font-bold' },
+      { id: 'Combat/Life', label: 'Combat/Life', badge: 'bg-orange-500/15 text-orange-300 border-orange-500/30', active: 'bg-orange-500 text-zinc-950 border-orange-400 font-bold' },
+      { id: 'Note', label: 'Note', badge: 'bg-zinc-700/40 text-zinc-300 border-zinc-600/50', active: 'bg-zinc-200 text-zinc-950 border-white font-bold' },
+    ];
+
+    const MOD_KEY = /Mac|iPhone|iPod|iPad/.test(navigator.platform || navigator.userAgent || '') ? '⌥' : 'Alt';
+
+    /* =======================================================================
+       2. APPLICATION STATE
+       ======================================================================= */
+    function createDefaultMatch() {
+      const today = new Date().toISOString().slice(0, 10);
+      return {
+        id: 'match_' + Date.now(),
+        title: 'Mesa Commander #1',
+        date: today,
+        notes: '',
+        winner: '',
+        closingNote: '',
+        turn: 1,
+        activePlayer: 'P1',
+        selectedActor: 'P1',
+        selectedEventType: 'Cast',
+        elapsedSeconds: 0,
+        players: {
+          P1: { id: 'P1', name: 'Jugador 1', commander: '', startingLife: 40, life: 40, rawDecklist: '', cards: [] },
+          P2: { id: 'P2', name: 'Jugador 2', commander: '', startingLife: 40, life: 40, rawDecklist: '', cards: [] },
+          P3: { id: 'P3', name: 'Jugador 3', commander: '', startingLife: 40, life: 40, rawDecklist: '', cards: [] },
+          P4: { id: 'P4', name: 'Jugador 4', commander: '', startingLife: 40, life: 40, rawDecklist: '', cards: [] },
+        },
+        events: [],
+      };
+    }
+
+    let state = createDefaultMatch();
+    let currentView = 'setup'; // 'setup' | 'live'
+    let sortNewestFirst = true;
+    let scryfallMode = false;
+    let exportTab = 'md';
+
+    // Stopwatch runtime variables
+    let timerInterval = null;
+    let timerRunning = false;
+    let timerAnchorMs = 0;
+    let timerBaseSeconds = 0;
+    let timerLastSaveSeconds = 0;
+
+    // Autocomplete runtime variables
+    let acSuggestions = [];
+    let acIndex = -1;
+    let acOpen = false;
+    let scryfallDebounce = null;
+    let scryfallAbortController = null;
+
+    // Confirmation callback holder
+    let pendingConfirmAction = null;
+
+    /* =======================================================================
+       3. DECKLIST PARSING (MOXFIELD / ARCHIDEKT)
+       ======================================================================= */
+    function parseDecklist(rawText, commanderName = '') {
+      const lines = (rawText || '').split(/\r?\n/);
+      const seen = new Set();
+      const cards = [];
+
+      // Always include commander(s) in searchable list (split by " / " or " // " for partners if needed)
+      if (commanderName && commanderName.trim()) {
+        const cmdClean = commanderName.trim();
+        seen.add(cmdClean.toLowerCase());
+        cards.push(cmdClean);
+      }
+
+      const ignoredHeaders = /^(commander|deck|mainboard|sideboard|maybeboard|companions?|lands?|creatures?|artifacts?|enchantments?|instants?|sorceries|planeswalkers?|tokens?|about|name)\b/i;
+
+      for (let rawLine of lines) {
+        let line = rawLine.trim();
+        if (!line) continue;
+        if (line.startsWith('//') || line.startsWith('#')) continue;
+        if (ignoredHeaders.test(line) && !/^\d+/.test(line)) continue;
+
+        // Remove leading quantity like "1 ", "1x ", "4X "
+        line = line.replace(/^\d+\s*[xX]?\s+/, '');
+
+        // Remove Moxfield/Archidekt trailing tags: *F*, *E*, *CMDR*, #!Ramp, [Commander{top}]
+        line = line.replace(/\s+\*[A-Za-z0-9]+\*/g, '');
+        line = line.replace(/\s+#.*$/, '');
+        line = line.replace(/\s+\[[^\]]+\].*$/, '');
+
+        // Remove set code and collector number like "(CMM) 123" or "(2XM) 190a"
+        line = line.replace(/\s+\([A-Za-z0-9]{2,6}\)\s*[A-Za-z0-9\-★]*\s*$/, '');
+
+        // Remove trailing foil/language markers
+        line = line.replace(/\s+\(F\)\s*$/i, '').trim();
+
+        if (!line) continue;
+        const key = line.toLowerCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          cards.push(line);
+        }
+      }
+      return cards;
+    }
+
+    /* =======================================================================
+       4. SAMPLE TABLE DATA (1-CLICK DEMO)
+       ======================================================================= */
+    function loadSampleTable() {
+      const sample = {
+        P1: {
+          name: 'Diego',
+          commander: "Atraxa, Praetors' Voice",
+          deck: `Commander
+1 Atraxa, Praetors' Voice (2XM) 190
+Deck
+1 Command Tower
+1 Breeding Pool
+1 Overgrown Tomb
+1 Watery Grave
+1 Hallowed Fountain
+1 Exotic Orchard
+1 Sol Ring (CMM) 410
+1 Arcane Signet
+1 Farseek
+1 Nature's Lore
+1 Three Visits
+1 Cultivate
+1 Rhystic Study (WOT) 25
+1 Smothering Tithe
+1 Swords to Plowshares
+1 Path to Exile
+1 Swan Song
+1 Dovin's Veto
+1 Cyclonic Rift
+1 Assassin's Trophy
+1 Doubling Season
+1 Deepglow Skate
+1 Tekuthal, Inquiry Dominus
+1 Teferi, Master of Time
+1 Farewell`,
+        },
+        P2: {
+          name: 'Sofía',
+          commander: 'Krenko, Mob Boss',
+          deck: `1 Krenko, Mob Boss
+1 Mountain
+1 Cavern of Souls
+1 Nykthos, Shrine to Nyx
+1 Ancient Tomb
+1 Sol Ring
+1 Ruby Medallion
+1 Arcane Signet
+1 Mana Geyser
+1 Jeska's Will
+1 Skirk Prospector
+1 Goblin Lackey
+1 Goblin Matron
+1 Goblin Chieftain
+1 Goblin Warchief
+1 Hobgoblin Bandit Lord
+1 Muxus, Goblin Grandee
+1 Purphoros, God of the Forge
+1 Impact Tremors
+1 Shared Animosity
+1 Thousand-Year Elixir
+1 Thornbite Staff
+1 Chaos Warp
+1 Deflecting Swat
+1 Blasphemous Act`,
+        },
+        P3: {
+          name: 'Mateo',
+          commander: 'Muldrotha, the Gravetide',
+          deck: `1 Muldrotha, the Gravetide
+1 Command Tower
+1 Zagoth Triome
+1 Polluted Delta
+1 Verdant Catacombs
+1 Misty Rainforest
+1 Strip Mine
+1 Sol Ring
+1 Sakura-Tribe Elder
+1 Wayfarer's Bauble
+1 Lotus Petal
+1 Spore Frog
+1 Eternal Witness
+1 Mystic Remora
+1 Rhystic Study
+1 Animate Dead
+1 Seal of Primordium
+1 Pernicious Deed
+1 Plaguecrafter
+1 Haywire Mite
+1 Kaya's Ghostform
+1 Entomb
+1 Buried Alive
+1 Counterspell
+1 Toxic Deluge`,
+        },
+        P4: {
+          name: 'Valeria',
+          commander: "Yuriko, the Tiger's Shadow",
+          deck: `1 Yuriko, the Tiger's Shadow
+1 Command Tower
+1 Underground Sea
+1 Watery Grave
+1 Morphic Pool
+1 Otawara, Soaring City
+1 Sol Ring
+1 Ornithopter
+1 Changeling Outcast
+1 Slither Blade
+1 Gingerbrute
+1 Ingenious Infiltrator
+1 Mist-Syndicate Naga
+1 Sakashima's Student
+1 Tetsuko Umezawa, Fugitive
+1 Brainstorm
+1 Mystical Tutor
+1 Vampiric Tutor
+1 Sensei's Divining Top
+1 Scroll Rack
+1 Fierce Guardianship
+1 Deadly Rollick
+1 Force of Will
+1 Temporal Trespass
+1 Dig Through Time`,
+        },
+      };
+
+      state.title = 'Mesa Commander — Demo Viernes';
+      state.notes = 'Bracket 3/4, Mulligan amigable (1 gratis)';
+      SEAT_IDS.forEach((id) => {
+        const s = sample[id];
+        state.players[id].name = s.name;
+        state.players[id].commander = s.commander;
+        state.players[id].startingLife = 40;
+        state.players[id].life = 40;
+        state.players[id].rawDecklist = s.deck;
+        state.players[id].cards = parseDecklist(s.deck, s.commander);
+      });
+
+      saveCurrentState();
+      renderSetup();
+      renderAllLive();
+      showToast('Mesa de ejemplo cargada con 4 comandantes y ~25 cartas por deck.', 'success');
+    }
+
+    /* =======================================================================
+       5. PERSISTENCE (localStorage)
+       ======================================================================= */
+    function saveCurrentState() {
+      try {
+        localStorage.setItem(STORAGE_KEY_CURRENT, JSON.stringify(state));
+        const ind = document.getElementById('autosave-indicator');
+        if (ind) {
+          ind.textContent = 'Guardado ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        }
+      } catch (err) {
+        console.error('Error guardando en localStorage:', err);
+      }
+    }
+
+    function loadCurrentState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_CURRENT);
+        if (!raw) return false;
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.players && parsed.players.P1) {
+          state = Object.assign(createDefaultMatch(), parsed);
+          // Re-parse cards safely
+          SEAT_IDS.forEach((id) => {
+            const p = state.players[id];
+            if (!Array.isArray(p.cards) || p.cards.length === 0) {
+              p.cards = parseDecklist(p.rawDecklist || '', p.commander || '');
+            }
+          });
+          return true;
+        }
+      } catch (err) {
+        console.error('Error cargando estado:', err);
+      }
+      return false;
+    }
+
+    function getHistory() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_HISTORY);
+        return raw ? JSON.parse(raw) : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveHistory(list) {
+      try {
+        localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(list));
+      } catch (err) {
+        console.error('Error guardando historial:', err);
+      }
+    }
+
+    /* =======================================================================
+       6. VIEW NAVIGATION
+       ======================================================================= */
+    function switchView(view) {
+      currentView = view;
+      const setupEl = document.getElementById('view-setup');
+      const liveEl = document.getElementById('view-live');
+      const topControls = document.getElementById('live-topbar-controls');
+      const btnSetup = document.getElementById('btn-nav-setup');
+      const btnLive = document.getElementById('btn-nav-live');
+
+      if (view === 'setup') {
+        setupEl.classList.remove('hidden');
+        liveEl.classList.add('hidden');
+        topControls.classList.add('hidden');
+        btnSetup.classList.add('hidden');
+        btnLive.classList.remove('hidden');
+        renderSetup();
+      } else {
+        setupEl.classList.add('hidden');
+        liveEl.classList.remove('hidden');
+        topControls.classList.remove('hidden');
+        btnSetup.classList.remove('hidden');
+        btnLive.classList.add('hidden');
+        renderAllLive();
+        setTimeout(() => document.getElementById('input-card')?.focus(), 50);
+      }
+    }
+
+    function startOrResumeMatch() {
+      // Ensure latest setup inputs are synced
+      SEAT_IDS.forEach((id) => {
+        const p = state.players[id];
+        p.cards = parseDecklist(p.rawDecklist, p.commander);
+      });
+      saveCurrentState();
+      switchView('live');
+    }
+
+    /* =======================================================================
+       7. SETUP VIEW RENDERING & HANDLERS
+       ======================================================================= */
+    function renderSetup() {
+      document.getElementById('setup-title').value = state.title || '';
+      document.getElementById('setup-date').value = state.date || new Date().toISOString().slice(0, 10);
+      document.getElementById('setup-notes').value = state.notes || '';
+      document.getElementById('header-match-title').textContent = state.title || 'Sin título';
+
+      const grid = document.getElementById('setup-players-grid');
+      grid.innerHTML = SEAT_IDS.map((id) => {
+        const p = state.players[id];
+        const style = SEAT_STYLES[id];
+        return `
+          <div class="bg-zinc-900/60 border border-zinc-800 rounded-2xl p-4 space-y-3 border-l-4 ${style.borderLeft}">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded-md text-xs font-mono font-bold border ${style.badge}">${id}</span>
+                <span class="text-xs font-medium text-zinc-400">Asiento ${id} (${style.name})</span>
+              </div>
+              <span id="deck-count-${id}" class="text-xs font-mono px-2 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-300">
+                ${p.cards.length} cartas
+              </span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+              <div class="sm:col-span-5">
+                <label class="block text-[11px] font-medium text-zinc-400 mb-1">Nombre del Jugador</label>
+                <input
+                  type="text"
+                  value="${escapeHtml(p.name)}"
+                  oninput="updatePlayerSetup('${id}', 'name', this.value)"
+                  placeholder="Ej. Jugador ${id.slice(1)}"
+                  class="w-full bg-zinc-950 border border-zinc-800 focus:border-indigo-500 rounded-xl px-3 py-1.5 text-sm text-white focus:outline-none"
+                />
+              </div>
+              <div class="sm:col-span-5">
+                <label class="block text-[11px] font-medium text-zinc-400 mb-1">Commander</label>
+                <input
+                  type="text"
+                  value="${escapeHtml(p.commander)}"
+                  oninput="updatePlayerSetup('${id}', 'commander', this.value)"
+                  placeholder="Ej. Atraxa, Praetors' Voice"
+                  class="w-full bg-zinc-950 border border-zinc-800 focus:border-indigo-500 rounded-xl px-3 py-1.5 text-sm text-white focus:outline-none"
+                />
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-[11px] font-medium text-zinc-400 mb-1">Vidas</label>
+                <input
+                  type="number"
+                  value="${p.startingLife}"
+                  oninput="updatePlayerSetup('${id}', 'startingLife', this.value)"
+                  class="w-full bg-zinc-950 border border-zinc-800 focus:border-indigo-500 rounded-xl px-2.5 py-1.5 text-sm font-mono text-white text-center focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-[11px] font-medium text-zinc-400 mb-1">
+                Decklist <span class="text-zinc-600">(pega desde Moxfield / Archidekt: "1 Sol Ring", etc.)</span>
+              </label>
+              <textarea
+                rows="6"
+                oninput="updatePlayerSetup('${id}', 'rawDecklist', this.value)"
+                placeholder="1 Sol Ring&#10;1 Arcane Signet&#10;1 Command Tower&#10;..."
+                class="w-full bg-zinc-950 border border-zinc-800 focus:border-indigo-500 rounded-xl p-2.5 font-mono text-xs text-zinc-200 placeholder-zinc-600 focus:outline-none resize-y"
+              >${escapeHtml(p.rawDecklist)}</textarea>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function updateMetadataFromSetup() {
+      state.title = document.getElementById('setup-title').value;
+      state.date = document.getElementById('setup-date').value;
+      state.notes = document.getElementById('setup-notes').value;
+      document.getElementById('header-match-title').textContent = state.title || 'Sin título';
+      saveCurrentState();
+    }
+
+    function updatePlayerSetup(seatId, field, value) {
+      const p = state.players[seatId];
+      if (field === 'startingLife') {
+        const num = parseInt(value, 10) || 40;
+        const diff = num - p.startingLife;
+        p.startingLife = num;
+        if (state.events.length === 0) {
+          p.life = num;
+        } else {
+          p.life += diff;
+        }
+      } else {
+        p[field] = value;
+      }
+
+      if (field === 'rawDecklist' || field === 'commander') {
+        p.cards = parseDecklist(p.rawDecklist, p.commander);
+        const countEl = document.getElementById(`deck-count-${seatId}`);
+        if (countEl) countEl.textContent = `${p.cards.length} cartas`;
+      }
+      saveCurrentState();
+    }
+
+    /* =======================================================================
+       8. STOPWATCH & TURN ENGINE
+       ======================================================================= */
+    function getElapsedSeconds() {
+      if (!timerRunning) return state.elapsedSeconds;
+      return timerBaseSeconds + (Date.now() - timerAnchorMs) / 1000;
+    }
+
+    function formatDuration(totalSeconds) {
+      const msTotal = Math.max(0, Math.floor(Number(totalSeconds) * 1000));
+      const hrs = String(Math.floor(msTotal / 3600000)).padStart(2, '0');
+      const mins = String(Math.floor((msTotal % 3600000) / 60000)).padStart(2, '0');
+      const secs = String(Math.floor((msTotal % 60000) / 1000)).padStart(2, '0');
+      const ms = String(msTotal % 1000).padStart(3, '0');
+      return `${hrs}:${mins}:${secs}.${ms}`;
+    }
+
+    function updateTimerUI() {
+      document.getElementById('timer-display').textContent = formatDuration(getElapsedSeconds());
+      const playIcon = document.getElementById('icon-timer-play');
+      const pauseIcon = document.getElementById('icon-timer-pause');
+      const toggleBtn = document.getElementById('btn-timer-toggle');
+      if (timerRunning) {
+        playIcon.classList.add('hidden');
+        pauseIcon.classList.remove('hidden');
+        toggleBtn.classList.remove('text-emerald-400');
+        toggleBtn.classList.add('text-amber-400');
+      } else {
+        playIcon.classList.remove('hidden');
+        pauseIcon.classList.add('hidden');
+        toggleBtn.classList.add('text-emerald-400');
+        toggleBtn.classList.remove('text-amber-400');
+      }
+    }
+
+    function toggleTimer() {
+      if (timerRunning) {
+        state.elapsedSeconds = getElapsedSeconds();
+        clearInterval(timerInterval);
+        timerInterval = null;
+        timerRunning = false;
+      } else {
+        timerBaseSeconds = state.elapsedSeconds;
+        timerAnchorMs = Date.now();
+        timerLastSaveSeconds = state.elapsedSeconds;
+        timerRunning = true;
+        timerInterval = setInterval(() => {
+          const elapsed = getElapsedSeconds();
+          state.elapsedSeconds = elapsed;
+          updateTimerUI();
+          if (elapsed - timerLastSaveSeconds >= 5) {
+            timerLastSaveSeconds = elapsed;
+            saveCurrentState();
+          }
+        }, 50);
+      }
+      updateTimerUI();
+      saveCurrentState();
+    }
+
+    function confirmResetTimer() {
+      openConfirmModal(
+        'Reiniciar cronómetro',
+        '¿Deseas poner el cronómetro global en 00:00:00.000? Los timestamps ya registrados en la bitácora no cambiarán.',
+        () => {
+          if (timerRunning) toggleTimer();
+          state.elapsedSeconds = 0;
+          timerBaseSeconds = 0;
+          timerLastSaveSeconds = 0;
+          updateTimerUI();
+          saveCurrentState();
+          showToast('Cronómetro reiniciado.', 'info');
+        }
+      );
+    }
+
+    function nextTurn() {
+      const currentIdx = SEAT_IDS.indexOf(state.activePlayer);
+      const nextIdx = (currentIdx + 1) % SEAT_IDS.length;
+      if (nextIdx === 0) {
+        state.turn += 1;
+      }
+      state.activePlayer = SEAT_IDS[nextIdx];
+      // Switch selected Actor to the new Active Player for effortless land-drop logging
+      state.selectedActor = state.activePlayer;
+      saveCurrentState();
+      renderTurnBar();
+      renderPlayersStrip();
+      renderCaptureControls();
+      renderStats();
+      showToast(`Turno ${state.turn} — Turno de ${state.players[state.activePlayer].name}`, 'info');
+      document.getElementById('input-card')?.focus();
+    }
+
+    function adjustTurn(delta) {
+      state.turn = Math.max(1, state.turn + delta);
+      saveCurrentState();
+      renderTurnBar();
+      renderStats();
+    }
+
+    function setActivePlayerManual(seatId) {
+      if (!SEAT_IDS.includes(seatId)) return;
+      state.activePlayer = seatId;
+      state.selectedActor = seatId;
+      saveCurrentState();
+      renderTurnBar();
+      renderPlayersStrip();
+      renderCaptureControls();
+    }
+
+    /* =======================================================================
+       9. LIVE VIEW RENDERING
+       ======================================================================= */
+    function renderAllLive() {
+      document.getElementById('header-match-title').textContent = state.title || 'Sin título';
+      updateTimerUI();
+      renderTurnBar();
+      renderPlayersStrip();
+      renderCaptureControls();
+      renderFilterPlayerOptions();
+      renderStats();
+      renderTimeline();
+    }
+
+    function renderTurnBar() {
+      document.getElementById('turn-badge').textContent = `Turno ${state.turn}`;
+      const sel = document.getElementById('active-player-select');
+      sel.innerHTML = SEAT_IDS.map((id) => {
+        const p = state.players[id];
+        return `<option value="${id}" ${state.activePlayer === id ? 'selected' : ''}>${id}: ${escapeHtml(p.name)}</option>`;
+      }).join('');
+    }
+
+    function renderPlayersStrip() {
+      const container = document.getElementById('live-players-strip');
+      container.innerHTML = SEAT_IDS.map((id) => {
+        const p = state.players[id];
+        const style = SEAT_STYLES[id];
+        const isActive = state.activePlayer === id;
+        const isActor = state.selectedActor === id;
+
+        return `
+          <div
+            onclick="selectActor('${id}')"
+            class="relative rounded-2xl p-3 border transition cursor-pointer select-none ${
+              isActor
+                ? `bg-zinc-900 ${style.ring} shadow-lg`
+                : 'bg-zinc-900/60 border-zinc-800 hover:border-zinc-700'
+            }"
+          >
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="px-1.5 py-0.5 rounded text-[11px] font-mono font-bold border ${style.badge}">${id}</span>
+                  <span class="text-sm font-bold text-white truncate">${escapeHtml(p.name)}</span>
+                  ${isActive ? `<span title="Jugador Activo (su turno)" class="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 border border-amber-400/30">👑 Turno</span>` : ''}
+                  ${isActor ? `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300">Actor</span>` : ''}
+                </div>
+                <p class="text-xs text-zinc-400 truncate mt-0.5" title="${escapeHtml(p.commander || 'Sin comandante')}">
+                  ${p.commander ? escapeHtml(p.commander) : '<span class="italic text-zinc-600">Sin comandante</span>'}
+                </p>
+              </div>
+
+              <!-- Life Total -->
+              <div class="text-right shrink-0">
+                <span class="font-mono text-2xl font-extrabold leading-none ${p.life <= 0 ? 'text-rose-500' : p.life <= 10 ? 'text-amber-400' : 'text-white'}">${p.life}</span>
+                <div class="text-[10px] text-zinc-500 font-mono">${p.cards.length}c</div>
+              </div>
+            </div>
+
+            <!-- Quick Life Controls -->
+            <div class="mt-2.5 pt-2 border-t border-zinc-800/80 flex items-center justify-between gap-1" onclick="event.stopPropagation()">
+              <div class="flex items-center gap-1">
+                <button onclick="changeLife('${id}', -5)" class="px-2 py-1 rounded-lg bg-zinc-950 hover:bg-rose-950/60 border border-zinc-800 hover:border-rose-500/40 text-xs font-mono font-semibold text-rose-400 transition cursor-pointer">-5</button>
+                <button onclick="changeLife('${id}', -1)" class="px-2 py-1 rounded-lg bg-zinc-950 hover:bg-rose-950/60 border border-zinc-800 hover:border-rose-500/40 text-xs font-mono font-semibold text-rose-300 transition cursor-pointer">-1</button>
+              </div>
+              <span class="text-[10px] text-zinc-600 font-mono">${MOD_KEY}+${id.slice(1)}</span>
+              <div class="flex items-center gap-1">
+                <button onclick="changeLife('${id}', 1)" class="px-2 py-1 rounded-lg bg-zinc-950 hover:bg-emerald-950/60 border border-zinc-800 hover:border-emerald-500/40 text-xs font-mono font-semibold text-emerald-300 transition cursor-pointer">+1</button>
+                <button onclick="changeLife('${id}', 5)" class="px-2 py-1 rounded-lg bg-zinc-950 hover:bg-emerald-950/60 border border-zinc-800 hover:border-emerald-500/40 text-xs font-mono font-semibold text-emerald-400 transition cursor-pointer">+5</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function changeLife(seatId, delta) {
+      state.players[seatId].life += delta;
+      saveCurrentState();
+      renderPlayersStrip();
+    }
+
+    function selectActor(seatId) {
+      if (!SEAT_IDS.includes(seatId)) return;
+      state.selectedActor = seatId;
+      saveCurrentState();
+      renderPlayersStrip();
+      renderCaptureControls();
+      // Refresh autocomplete if user already typed something
+      const cardInput = document.getElementById('input-card');
+      if (cardInput && cardInput.value.trim()) {
+        handleCardInput();
+      }
+      cardInput?.focus();
+    }
+
+    function selectEventType(typeId) {
+      state.selectedEventType = typeId;
+      saveCurrentState();
+      renderCaptureControls();
+      if (typeId === 'Note' || typeId === 'Combat/Life') {
+        document.getElementById('input-note')?.focus();
+      } else {
+        document.getElementById('input-card')?.focus();
+      }
+    }
+
+    function renderCaptureControls() {
+      // Actor Pills
+      const actorEl = document.getElementById('capture-actor-pills');
+      actorEl.innerHTML = SEAT_IDS.map((id) => {
+        const p = state.players[id];
+        const style = SEAT_STYLES[id];
+        const selected = state.selectedActor === id;
+        return `
+          <button
+            type="button"
+            onclick="selectActor('${id}')"
+            class="px-2.5 py-1 rounded-lg text-xs border transition cursor-pointer flex items-center gap-1.5 ${selected ? style.pillActive : style.pillIdle}"
+          >
+            <span class="font-mono">${id}</span>
+            <span class="max-w-[90px] truncate">${escapeHtml(p.name)}</span>
+          </button>
+        `;
+      }).join('');
+
+      // Event Type Pills
+      const typeEl = document.getElementById('capture-type-pills');
+      typeEl.innerHTML = EVENT_TYPES.map((t) => {
+        const selected = state.selectedEventType === t.id;
+        return `
+          <button
+            type="button"
+            onclick="selectEventType('${t.id}')"
+            class="px-2.5 py-1 rounded-lg text-xs border transition cursor-pointer ${
+              selected ? t.active : 'bg-zinc-950 text-zinc-400 border-zinc-800 hover:text-zinc-200 hover:border-zinc-700'
+            }"
+          >${t.label}</button>
+        `;
+      }).join('');
+
+      updateScryfallUI();
+    }
+
+    function toggleScryfallMode() {
+      scryfallMode = !scryfallMode;
+      updateScryfallUI();
+      handleCardInput();
+      document.getElementById('input-card')?.focus();
+    }
+
+    function updateScryfallUI() {
+      const btn = document.getElementById('btn-scryfall-toggle');
+      const dot = document.getElementById('scryfall-dot');
+      const label = document.getElementById('card-source-label');
+      const actor = state.players[state.selectedActor];
+      if (scryfallMode) {
+        btn.classList.add('border-indigo-500/60', 'text-indigo-300', 'bg-indigo-500/10');
+        btn.classList.remove('border-zinc-700', 'text-zinc-400', 'bg-zinc-950');
+        dot.classList.remove('bg-zinc-600');
+        dot.classList.add('bg-indigo-400');
+        label.textContent = '(buscando en todo Scryfall)';
+      } else {
+        btn.classList.remove('border-indigo-500/60', 'text-indigo-300', 'bg-indigo-500/10');
+        btn.classList.add('border-zinc-700', 'text-zinc-400', 'bg-zinc-950');
+        dot.classList.add('bg-zinc-600');
+        dot.classList.remove('bg-indigo-400');
+        label.textContent = `(deck de ${actor.name}: ${actor.cards.length} cartas)`;
+      }
+    }
+
+    /* =======================================================================
+       10. SMART AUTOCOMPLETE (DECKLIST + SCRYFALL API)
+       ======================================================================= */
+    function handleCardInput() {
+      const input = document.getElementById('input-card');
+      const rawVal = input.value;
+      const trimmed = rawVal.trim();
+
+      if (!trimmed) {
+        closeAutocomplete();
+        return;
+      }
+
+      const useScryfall = scryfallMode || trimmed.startsWith('*');
+      const query = trimmed.startsWith('*') ? trimmed.slice(1).trim() : trimmed;
+
+      if (useScryfall) {
+        if (query.length < 2) {
+          closeAutocomplete();
+          return;
+        }
+        fetchScryfallAutocomplete(query);
+      } else {
+        const actorCards = state.players[state.selectedActor].cards || [];
+        const qLower = query.toLowerCase();
+        const starts = [];
+        const contains = [];
+
+        for (const card of actorCards) {
+          const cLower = card.toLowerCase();
+          if (cLower.startsWith(qLower)) {
+            starts.push(card);
+          } else if (cLower.includes(qLower)) {
+            contains.push(card);
+          }
+        }
+
+        const results = [...starts, ...contains].slice(0, 12);
+        renderAutocomplete(results, 'deck');
+      }
+    }
+
+    function fetchScryfallAutocomplete(query) {
+      clearTimeout(scryfallDebounce);
+      const spinner = document.getElementById('scryfall-spinner');
+      spinner.classList.remove('hidden');
+
+      scryfallDebounce = setTimeout(async () => {
+        try {
+          if (scryfallAbortController) scryfallAbortController.abort();
+          scryfallAbortController = new AbortController();
+
+          const url = `https://api.scryfall.com/cards/autocomplete?q=${encodeURIComponent(query)}`;
+          const res = await fetch(url, { signal: scryfallAbortController.signal });
+          if (!res.ok) throw new Error('Scryfall error');
+          const data = await res.json();
+          const list = Array.isArray(data.data) ? data.data.slice(0, 12) : [];
+          renderAutocomplete(list, 'scryfall');
+        } catch (err) {
+          if (err.name !== 'AbortError') {
+            closeAutocomplete();
+          }
+        } finally {
+          spinner.classList.add('hidden');
+        }
+      }, 220);
+    }
+
+    function renderAutocomplete(items, source) {
+      const listEl = document.getElementById('autocomplete-list');
+      acSuggestions = items;
+
+      if (!items.length) {
+        if (source === 'deck') {
+          listEl.innerHTML = `<li class="px-3.5 py-2.5 text-xs text-zinc-500">Sin coincidencias en el deck. Escribe <span class="font-mono text-indigo-400">*nombre</span> para buscar en Scryfall.</li>`;
+          listEl.classList.remove('hidden');
+          acOpen = true;
+          acIndex = -1;
+        } else {
+          closeAutocomplete();
+        }
+        return;
+      }
+
+      acIndex = 0;
+      acOpen = true;
+      listEl.innerHTML = items.map((card, idx) => `
+        <li
+          data-idx="${idx}"
+          onmousedown="event.preventDefault(); pickAutocomplete(${idx})"
+          onmouseenter="highlightAutocomplete(${idx})"
+          class="px-3.5 py-2 text-sm flex items-center justify-between cursor-pointer transition ${
+            idx === acIndex ? 'bg-indigo-600 text-white' : 'text-zinc-200 hover:bg-zinc-800'
+          }"
+        >
+          <span class="truncate font-medium">${escapeHtml(card)}</span>
+          <span class="text-[10px] font-mono uppercase ml-2 shrink-0 ${idx === acIndex ? 'text-indigo-200' : 'text-zinc-500'}">${source === 'scryfall' ? 'Scryfall' : 'Deck'}</span>
+        </li>
+      `).join('');
+      listEl.classList.remove('hidden');
+    }
+
+    function highlightAutocomplete(newIdx) {
+      if (!acSuggestions.length) return;
+      acIndex = (newIdx + acSuggestions.length) % acSuggestions.length;
+      const listEl = document.getElementById('autocomplete-list');
+      Array.from(listEl.children).forEach((li, idx) => {
+        if (idx === acIndex) {
+          li.classList.add('bg-indigo-600', 'text-white');
+          li.classList.remove('text-zinc-200', 'hover:bg-zinc-800');
+          li.scrollIntoView({ block: 'nearest' });
+        } else {
+          li.classList.remove('bg-indigo-600', 'text-white');
+          li.classList.add('text-zinc-200', 'hover:bg-zinc-800');
+        }
+      });
+    }
+
+    function pickAutocomplete(idx) {
+      if (idx < 0 || idx >= acSuggestions.length) return;
+      const input = document.getElementById('input-card');
+      input.value = acSuggestions[idx];
+      closeAutocomplete();
+      input.focus();
+    }
+
+    function closeAutocomplete() {
+      acOpen = false;
+      acSuggestions = [];
+      acIndex = -1;
+      const listEl = document.getElementById('autocomplete-list');
+      if (listEl) {
+        listEl.classList.add('hidden');
+        listEl.innerHTML = '';
+      }
+    }
+
+    /* =======================================================================
+       11. EVENT LOGGING, EDITING & DELETION
+       ======================================================================= */
+    function submitEvent() {
+      const cardInput = document.getElementById('input-card');
+      const noteInput = document.getElementById('input-note');
+
+      let cardName = cardInput.value.trim();
+      if (cardName.startsWith('*')) cardName = cardName.slice(1).trim();
+      const note = noteInput.value.trim();
+
+      if (!cardName && !note) {
+        showToast('Escribe una carta o una nota para registrar el evento.', 'error');
+        cardInput.focus();
+        return;
+      }
+
+      const newEvent = {
+        id: 'ev_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        turn: state.turn,
+        activePlayer: state.activePlayer,
+        actor: state.selectedActor,
+        type: state.selectedEventType,
+        card: cardName,
+        note: note,
+        timestamp: formatDuration(getElapsedSeconds()),
+        createdAt: new Date().toISOString(),
+      };
+
+      state.events.push(newEvent);
+      saveCurrentState();
+
+      // Clear inputs and restore focus immediately
+      cardInput.value = '';
+      noteInput.value = '';
+      closeAutocomplete();
+      renderStats();
+      renderTimeline();
+      cardInput.focus();
+    }
+
+    function deleteEvent(eventId) {
+      state.events = state.events.filter((e) => e.id !== eventId);
+      saveCurrentState();
+      renderStats();
+      renderTimeline();
+      showToast('Evento eliminado.', 'info');
+    }
+
+    function openEditEventModal(eventId) {
+      const ev = state.events.find((e) => e.id === eventId);
+      if (!ev) return;
+
+      document.getElementById('edit-event-id').value = ev.id;
+      document.getElementById('edit-turn').value = ev.turn;
+      document.getElementById('edit-timestamp').value = ev.timestamp;
+      document.getElementById('edit-type').value = ev.type;
+      document.getElementById('edit-card').value = ev.card || '';
+      document.getElementById('edit-note').value = ev.note || '';
+
+      const playerOpts = SEAT_IDS.map((id) => `<option value="${id}">${id}: ${escapeHtml(state.players[id].name)}</option>`).join('');
+      const activeSel = document.getElementById('edit-active-player');
+      const actorSel = document.getElementById('edit-actor');
+      activeSel.innerHTML = playerOpts;
+      actorSel.innerHTML = playerOpts;
+      activeSel.value = ev.activePlayer;
+      actorSel.value = ev.actor;
+
+      document.getElementById('modal-edit').classList.remove('hidden');
+    }
+
+    function saveEditedEvent() {
+      const id = document.getElementById('edit-event-id').value;
+      const ev = state.events.find((e) => e.id === id);
+      if (!ev) return;
+
+      ev.turn = Math.max(1, parseInt(document.getElementById('edit-turn').value, 10) || 1);
+      ev.timestamp = document.getElementById('edit-timestamp').value.trim() || '00:00:00.000';
+      ev.type = document.getElementById('edit-type').value;
+      ev.activePlayer = document.getElementById('edit-active-player').value;
+      ev.actor = document.getElementById('edit-actor').value;
+      ev.card = document.getElementById('edit-card').value.trim();
+      ev.note = document.getElementById('edit-note').value.trim();
+
+      saveCurrentState();
+      closeModal('modal-edit');
+      renderStats();
+      renderTimeline();
+      showToast('Evento actualizado.', 'success');
+    }
+
+    /* =======================================================================
+       12. TIMELINE, FILTERS & STATS RENDERING
+       ======================================================================= */
+    function renderFilterPlayerOptions() {
+      const sel = document.getElementById('filter-player');
+      const current = sel.value || 'ALL';
+      sel.innerHTML = `<option value="ALL">Todos los jugadores</option>` +
+        SEAT_IDS.map((id) => `<option value="${id}">${id}: ${escapeHtml(state.players[id].name)}</option>`).join('');
+      sel.value = current;
+    }
+
+    function toggleSortOrder() {
+      sortNewestFirst = !sortNewestFirst;
+      document.getElementById('btn-sort-order').textContent = sortNewestFirst ? '↓ Recientes arriba' : '↑ Cronológico';
+      renderTimeline();
+    }
+
+    function renderStats() {
+      const total = state.events.length;
+      const countsByPlayer = { P1: 0, P2: 0, P3: 0, P4: 0 };
+      state.events.forEach((ev) => {
+        if (ev.card && countsByPlayer[ev.actor] !== undefined) {
+          countsByPlayer[ev.actor] += 1;
+        }
+      });
+
+      const bar = document.getElementById('stats-summary-bar');
+      bar.innerHTML = `
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="text-zinc-400">Eventos: <strong class="text-white font-mono">${total}</strong></span>
+          <span class="text-zinc-700">•</span>
+          <span class="text-zinc-400">Turno actual: <strong class="text-white font-mono">T${state.turn}</strong></span>
+          <span class="text-zinc-700 hidden sm:inline">•</span>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-zinc-500">Cartas registradas:</span>
+            ${SEAT_IDS.map((id) => `
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-mono ${SEAT_STYLES[id].badge}">
+                <span>${id}</span>
+                <strong>${countsByPlayer[id]}</strong>
+              </span>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderTimeline() {
+      const container = document.getElementById('timeline-container');
+      const search = (document.getElementById('filter-search')?.value || '').trim().toLowerCase();
+      const filterPlayer = document.getElementById('filter-player')?.value || 'ALL';
+      const filterType = document.getElementById('filter-type')?.value || 'ALL';
+
+      const filtered = state.events.filter((ev) => {
+        if (filterPlayer !== 'ALL' && ev.actor !== filterPlayer && ev.activePlayer !== filterPlayer) return false;
+        if (filterType !== 'ALL' && ev.type !== filterType) return false;
+        if (search) {
+          const actorName = (state.players[ev.actor]?.name || '').toLowerCase();
+          const haystack = `${ev.card || ''} ${ev.note || ''} ${actorName} ${ev.type}`.toLowerCase();
+          if (!haystack.includes(search)) return false;
+        }
+        return true;
+      });
+
+      if (!filtered.length) {
+        container.innerHTML = `
+          <div class="bg-zinc-900/40 border border-dashed border-zinc-800 rounded-2xl p-10 text-center space-y-2">
+            <p class="text-sm font-medium text-zinc-300">${state.events.length === 0 ? 'Aún no hay eventos registrados en esta partida.' : 'No hay eventos que coincidan con los filtros.'}</p>
+            <p class="text-xs text-zinc-500">Usa la consola superior para registrar tierras, hechizos, triggers o notas rápidas.</p>
+          </div>
+        `;
+        return;
+      }
+
+      // Group consecutive events by Turn + Active Player segment (preserves extra turns accurately)
+      const groups = [];
+      filtered.forEach((ev) => {
+        const key = `${ev.turn}_${ev.activePlayer}`;
+        const lastGroup = groups[groups.length - 1];
+        if (lastGroup && lastGroup.key === key) {
+          lastGroup.events.push(ev);
+        } else {
+          groups.push({
+            key,
+            turn: ev.turn,
+            activePlayer: ev.activePlayer,
+            events: [ev],
+          });
+        }
+      });
+
+      const orderedGroups = sortNewestFirst ? [...groups].reverse() : groups;
+
+      container.innerHTML = orderedGroups.map((group) => {
+        const activeP = state.players[group.activePlayer] || { name: group.activePlayer };
+        const activeStyle = SEAT_STYLES[group.activePlayer] || SEAT_STYLES.P1;
+        const evList = sortNewestFirst ? [...group.events].reverse() : group.events;
+
+        return `
+          <div class="bg-zinc-900/50 border border-zinc-800/90 rounded-2xl overflow-hidden">
+            <!-- Group Header -->
+            <div class="px-4 py-2.5 bg-zinc-900/90 border-b border-zinc-800 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-zinc-800 text-white">Turno ${group.turn}</span>
+                <span class="text-xs text-zinc-400">Turno de</span>
+                <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-semibold border ${activeStyle.badge}">
+                  <span class="w-1.5 h-1.5 rounded-full ${activeStyle.dot}"></span>
+                  ${escapeHtml(activeP.name)}
+                </span>
+              </div>
+              <span class="text-[11px] font-mono text-zinc-500">${group.events.length} ${group.events.length === 1 ? 'evento' : 'eventos'}</span>
+            </div>
+
+            <!-- Group Events -->
+            <div class="divide-y divide-zinc-800/60">
+              ${evList.map((ev) => {
+                const actorP = state.players[ev.actor] || { name: ev.actor };
+                const actorStyle = SEAT_STYLES[ev.actor] || SEAT_STYLES.P1;
+                const typeObj = EVENT_TYPES.find((t) => t.id === ev.type) || EVENT_TYPES[5];
+                const isResponse = ev.actor !== ev.activePlayer;
+
+                return `
+                  <div class="group px-4 py-2.5 hover:bg-zinc-800/30 transition flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+                      <span class="font-mono text-[11px] text-zinc-500 shrink-0 tabular-nums">${escapeHtml(ev.timestamp)}</span>
+
+                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border shrink-0 ${actorStyle.badge}">
+                        <span class="font-mono">${ev.actor}</span>
+                        <span>${escapeHtml(actorP.name)}</span>
+                        ${isResponse ? '<span title="Acción en turno ajeno" class="opacity-75">⚡</span>' : ''}
+                      </span>
+
+                      <span class="px-2 py-0.5 rounded-md text-[11px] font-medium border shrink-0 ${typeObj.badge}">${typeObj.label}</span>
+
+                      ${ev.card ? `
+                        <button
+                          type="button"
+                          onclick="openCardPreview('${escapeJs(ev.card)}')"
+                          class="text-sm font-semibold text-indigo-300 hover:text-indigo-200 underline decoration-indigo-500/40 underline-offset-2 hover:decoration-indigo-300 transition cursor-pointer text-left"
+                        >${escapeHtml(ev.card)}</button>
+                      ` : ''}
+
+                      ${ev.note ? `<span class="text-xs sm:text-sm text-zinc-300 break-words">${ev.card ? '<span class="text-zinc-600 mr-1">—</span>' : ''}${escapeHtml(ev.note)}</span>` : ''}
+                    </div>
+
+                    <!-- Subtle Action Buttons -->
+                    <div class="flex items-center gap-1 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition shrink-0 self-end sm:self-center">
+                      <button onclick="openEditEventModal('${ev.id}')" title="Editar evento" class="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition cursor-pointer">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+                      </button>
+                      <button onclick="deleteEvent('${ev.id}')" title="Eliminar evento" class="p-1.5 rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-zinc-800 transition cursor-pointer">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                      </button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    /* =======================================================================
+       13. CARD IMAGE PREVIEW MODAL (SCRYFALL)
+       ======================================================================= */
+    function openCardPreview(cardName) {
+      const modal = document.getElementById('modal-card');
+      const titleEl = document.getElementById('modal-card-title');
+      const loadingEl = document.getElementById('modal-card-loading');
+      const imgEl = document.getElementById('modal-card-img');
+      const errEl = document.getElementById('modal-card-error');
+      const linkEl = document.getElementById('modal-card-scryfall-link');
+
+      titleEl.textContent = cardName;
+      linkEl.href = `https://scryfall.com/search?q=${encodeURIComponent('!"' + cardName + '"')}`;
+
+      loadingEl.classList.remove('hidden');
+      imgEl.classList.add('hidden');
+      errEl.classList.add('hidden');
+      modal.classList.remove('hidden');
+
+      const imgUrl = `https://api.scryfall.com/cards/named?exact=${encodeURIComponent(cardName)}&format=image&version=normal`;
+      imgEl.onload = () => {
+        loadingEl.classList.add('hidden');
+        imgEl.classList.remove('hidden');
+      };
+      imgEl.onerror = () => {
+        loadingEl.classList.add('hidden');
+        errEl.classList.remove('hidden');
+      };
+      imgEl.src = imgUrl;
+      imgEl.alt = cardName;
+    }
+
+    /* =======================================================================
+       14. HISTORY MODAL (ARCHIVE, LOAD, DELETE, NEW)
+       ======================================================================= */
+    function openHistoryModal() {
+      const winnerSel = document.getElementById('archive-winner');
+      winnerSel.innerHTML = `<option value="">— Sin definir / Empate —</option>` +
+        SEAT_IDS.map((id) => {
+          const p = state.players[id];
+          return `<option value="${id}" ${state.winner === id ? 'selected' : ''}>${id}: ${escapeHtml(p.name)} (${escapeHtml(p.commander || 'Sin cmdr')})</option>`;
+        }).join('');
+      document.getElementById('archive-closing-note').value = state.closingNote || '';
+
+      renderHistoryList();
+      document.getElementById('modal-history').classList.remove('hidden');
+    }
+
+    function renderHistoryList() {
+      const history = getHistory();
+      document.getElementById('history-count').textContent = history.length;
+      const container = document.getElementById('history-list');
+
+      if (!history.length) {
+        container.innerHTML = `<p class="text-xs text-zinc-500 text-center py-6 bg-zinc-950/40 rounded-xl border border-dashed border-zinc-800">No hay partidas archivadas todavía.</p>`;
+        return;
+      }
+
+      container.innerHTML = history.map((m) => {
+        const winnerName = m.winner && m.players?.[m.winner] ? `${m.players[m.winner].name} (${m.players[m.winner].commander || m.winner})` : 'Sin ganador';
+        return `
+          <div class="bg-zinc-950/70 border border-zinc-800 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="min-w-0 space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-sm font-bold text-white truncate">${escapeHtml(m.title || 'Sin título')}</span>
+                <span class="font-mono text-[11px] text-zinc-400 bg-zinc-900 px-2 py-0.5 rounded">${escapeHtml(m.date || '')}</span>
+                <span class="font-mono text-[11px] text-indigo-300 bg-indigo-500/10 px-2 py-0.5 rounded">T${m.turn} • ${m.events?.length || 0} eventos</span>
+              </div>
+              <p class="text-xs text-zinc-400">
+                Ganador: <span class="text-emerald-400 font-medium">${escapeHtml(winnerName)}</span>
+                ${m.closingNote ? ` — <span class="text-zinc-300">${escapeHtml(m.closingNote)}</span>` : ''}
+              </p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button onclick="loadArchivedMatch('${m.id}')" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white cursor-pointer">Cargar</button>
+              <button onclick="confirmDeleteArchivedMatch('${m.id}')" class="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-rose-950 text-xs text-zinc-400 hover:text-rose-400 cursor-pointer">Eliminar</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function archiveCurrentMatch() {
+      state.winner = document.getElementById('archive-winner').value;
+      state.closingNote = document.getElementById('archive-closing-note').value.trim();
+      saveCurrentState();
+
+      const history = getHistory();
+      const snapshot = JSON.parse(JSON.stringify(state));
+      snapshot.savedAt = new Date().toISOString();
+
+      const existingIdx = history.findIndex((m) => m.id === snapshot.id);
+      if (existingIdx >= 0) {
+        history[existingIdx] = snapshot;
+      } else {
+        history.unshift(snapshot);
+      }
+      saveHistory(history);
+      renderHistoryList();
+      showToast('Partida guardada en el historial.', 'success');
+    }
+
+    function loadArchivedMatch(matchId) {
+      const history = getHistory();
+      const found = history.find((m) => m.id === matchId);
+      if (!found) return;
+
+      if (timerRunning) toggleTimer();
+      state = Object.assign(createDefaultMatch(), JSON.parse(JSON.stringify(found)));
+      SEAT_IDS.forEach((id) => {
+        const p = state.players[id];
+        p.cards = parseDecklist(p.rawDecklist || '', p.commander || '');
+      });
+      saveCurrentState();
+      closeModal('modal-history');
+      switchView('live');
+      showToast(`Partida "${state.title}" cargada.`, 'success');
+    }
+
+    function confirmDeleteArchivedMatch(matchId) {
+      openConfirmModal(
+        'Eliminar partida del historial',
+        'Esta acción eliminará permanentemente la partida archivada del historial local.',
+        () => {
+          const history = getHistory().filter((m) => m.id !== matchId);
+          saveHistory(history);
+          renderHistoryList();
+          showToast('Partida eliminada del historial.', 'info');
+        }
+      );
+    }
+
+    function confirmNewBlankMatch() {
+      openConfirmModal(
+        'Iniciar nueva partida en blanco',
+        '¿Deseas limpiar la mesa actual para iniciar una partida nueva? Asegúrate de haberla archivado primero si quieres conservarla.',
+        () => {
+          if (timerRunning) toggleTimer();
+          state = createDefaultMatch();
+          saveCurrentState();
+          closeModal('modal-history');
+          switchView('setup');
+          showToast('Nueva partida lista para configurar.', 'info');
+        }
+      );
+    }
+
+    /* =======================================================================
+       15. EXPORT (MARKDOWN & JSON) + IMPORT JSON
+       ======================================================================= */
+    function openExportModal() {
+      setExportTab(exportTab);
+      document.getElementById('modal-export').classList.remove('hidden');
+    }
+
+    function setExportTab(tab) {
+      exportTab = tab;
+      const mdBtn = document.getElementById('tab-export-md');
+      const jsonBtn = document.getElementById('tab-export-json');
+
+      if (tab === 'md') {
+        mdBtn.classList.add('border-indigo-500', 'text-white');
+        mdBtn.classList.remove('border-transparent', 'text-zinc-400');
+        jsonBtn.classList.remove('border-indigo-500', 'text-white');
+        jsonBtn.classList.add('border-transparent', 'text-zinc-400');
+        document.getElementById('export-preview').value = generateMarkdownExport();
+      } else {
+        jsonBtn.classList.add('border-indigo-500', 'text-white');
+        jsonBtn.classList.remove('border-transparent', 'text-zinc-400');
+        mdBtn.classList.remove('border-indigo-500', 'text-white');
+        mdBtn.classList.add('border-transparent', 'text-zinc-400');
+        document.getElementById('export-preview').value = generateJSONExport();
+      }
+    }
+
+    function generateMarkdownExport() {
+      const lines = [];
+      lines.push(`# ${state.title || 'Partida de Commander'}`);
+      lines.push('');
+      lines.push(`- **Fecha:** ${state.date || 'N/A'}`);
+      lines.push(`- **Duración registrada:** ${formatDuration(getElapsedSeconds())}`);
+      lines.push(`- **Turnos jugados:** ${state.turn}`);
+      if (state.notes) lines.push(`- **Notas de mesa:** ${state.notes}`);
+      if (state.winner && state.players[state.winner]) {
+        const w = state.players[state.winner];
+        lines.push(`- **Ganador:** ${w.name} (${w.commander || state.winner})`);
+      }
+      if (state.closingNote) lines.push(`- **Cierre:** ${state.closingNote}`);
+      lines.push('');
+      lines.push('## Jugadores y Comandantes');
+      lines.push('');
+      SEAT_IDS.forEach((id) => {
+        const p = state.players[id];
+        lines.push(`- **${id} — ${p.name}:** ${p.commander || 'Sin comandante'} *(Vida final: ${p.life})*`);
+      });
+
+      lines.push('');
+      lines.push('## Bitácora por Turno');
+      lines.push('');
+
+      if (!state.events.length) {
+        lines.push('_No se registraron eventos._');
+      } else {
+        let lastKey = null;
+        state.events.forEach((ev) => {
+          const key = `${ev.turn}_${ev.activePlayer}`;
+          if (key !== lastKey) {
+            const activeName = state.players[ev.activePlayer]?.name || ev.activePlayer;
+            lines.push(`### Turno ${ev.turn} — Turno de ${activeName} (${ev.activePlayer})`);
+            lastKey = key;
+          }
+          const actorName = state.players[ev.actor]?.name || ev.actor;
+          const cardPart = ev.card ? ` **${ev.card}**` : '';
+          const notePart = ev.note ? (ev.card ? ` — ${ev.note}` : ` ${ev.note}`) : '';
+          lines.push(`- \`${ev.timestamp}\` **[${ev.actor} ${actorName}]** \`${ev.type}\`${cardPart}${notePart}`);
+        });
+      }
+
+      return lines.join('\n');
+    }
+
+    function generateJSONExport() {
+      const uniqueCardsSet = new Set();
+      state.events.forEach((ev) => {
+        if (ev.card && ev.card.trim()) uniqueCardsSet.add(ev.card.trim());
+      });
+
+      const payload = {
+        schema: 'commander-spotter-v1',
+        exportedAt: new Date().toISOString(),
+        metadata: {
+          id: state.id,
+          title: state.title,
+          date: state.date,
+          notes: state.notes,
+          winner: state.winner,
+          closingNote: state.closingNote,
+          totalTurns: state.turn,
+          elapsedSeconds: getElapsedSeconds(),
+          durationFormatted: formatDuration(getElapsedSeconds()),
+        },
+        players: SEAT_IDS.map((id) => {
+          const p = state.players[id];
+          return {
+            seat: id,
+            name: p.name,
+            commander: p.commander,
+            startingLife: p.startingLife,
+            finalLife: p.life,
+            decklist: p.cards,
+            rawDecklist: p.rawDecklist,
+          };
+        }),
+        uniqueCardsPlayed: Array.from(uniqueCardsSet).sort((a, b) => a.localeCompare(b)),
+        events: state.events,
+      };
+
+      return JSON.stringify(payload, null, 2);
+    }
+
+    function copyExportContent() {
+      const textarea = document.getElementById('export-preview');
+      textarea.select();
+      textarea.setSelectionRange(0, textarea.value.length);
+      try {
+        document.execCommand('copy');
+        showToast(`Copiado al portapapeles (${exportTab.toUpperCase()}).`, 'success');
+      } catch (err) {
+        showToast('No se pudo copiar automáticamente. Selecciona el texto manualmente.', 'error');
+      }
+    }
+
+    function downloadExportContent() {
+      const content = document.getElementById('export-preview').value;
+      const ext = exportTab === 'md' ? 'md' : 'json';
+      const mime = exportTab === 'md' ? 'text/markdown;charset=utf-8' : 'application/json;charset=utf-8';
+      const slug = (state.title || 'commander-bitacora').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      const filename = `${slug || 'commander-bitacora'}_${state.date || 'partida'}.${ext}`;
+
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`Descargado ${filename}`, 'success');
+    }
+
+    function handleImportJSON(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const data = JSON.parse(e.target.result);
+          const imported = createDefaultMatch();
+
+          if (data.schema === 'commander-spotter-v1' && data.metadata) {
+            imported.id = data.metadata.id || imported.id;
+            imported.title = data.metadata.title || 'Partida Importada';
+            imported.date = data.metadata.date || imported.date;
+            imported.notes = data.metadata.notes || '';
+            imported.winner = data.metadata.winner || '';
+            imported.closingNote = data.metadata.closingNote || '';
+            imported.turn = data.metadata.totalTurns || 1;
+            imported.elapsedSeconds = data.metadata.elapsedSeconds || 0;
+
+            if (Array.isArray(data.players)) {
+              data.players.forEach((p) => {
+                if (SEAT_IDS.includes(p.seat)) {
+                  imported.players[p.seat] = {
+                    id: p.seat,
+                    name: p.name || `Jugador ${p.seat.slice(1)}`,
+                    commander: p.commander || '',
+                    startingLife: p.startingLife ?? 40,
+                    life: p.finalLife ?? p.startingLife ?? 40,
+                    rawDecklist: p.rawDecklist || (Array.isArray(p.decklist) ? p.decklist.join('\n') : ''),
+                    cards: Array.isArray(p.decklist) ? p.decklist : parseDecklist(p.rawDecklist || '', p.commander || ''),
+                  };
+                }
+              });
+            }
+            imported.events = Array.isArray(data.events) ? data.events : [];
+          } else if (data.players && data.players.P1) {
+            Object.assign(imported, data);
+          } else {
+            throw new Error('Formato JSON no reconocido');
+          }
+
+          if (timerRunning) toggleTimer();
+          state = imported;
+          saveCurrentState();
+          renderSetup();
+          switchView('live');
+          showToast(`Partida "${state.title}" importada correctamente.`, 'success');
+        } catch (err) {
+          console.error(err);
+          showToast('Error al importar JSON: archivo inválido.', 'error');
+        } finally {
+          event.target.value = '';
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    /* =======================================================================
+       16. MODALS, TOASTS & UTILITIES
+       ======================================================================= */
+    function closeModal(modalId) {
+      document.getElementById(modalId)?.classList.add('hidden');
+    }
+
+    function closeModalOnBackdrop(event, modalId) {
+      if (event.target.id === modalId) closeModal(modalId);
+    }
+
+    function openConfirmModal(title, message, onConfirm) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      pendingConfirmAction = onConfirm;
+      document.getElementById('modal-confirm').classList.remove('hidden');
+    }
+
+    function closeConfirmModal() {
+      pendingConfirmAction = null;
+      document.getElementById('modal-confirm').classList.add('hidden');
+    }
+
+    document.getElementById('confirm-accept-btn').addEventListener('click', () => {
+      const fn = pendingConfirmAction;
+      closeConfirmModal();
+      if (typeof fn === 'function') fn();
+    });
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200',
+        error: 'bg-rose-950/95 border-rose-500/50 text-rose-200',
+        info: 'bg-zinc-900/95 border-zinc-700 text-zinc-100',
+      };
+      toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-medium shadow-xl backdrop-blur-md transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 2800);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function escapeJs(str) {
+      return String(str ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    }
+
+    /* =======================================================================
+       17. KEYBOARD SHORTCUTS & INPUT LISTENERS
+       ======================================================================= */
+    function setupEventListeners() {
+      const cardInput = document.getElementById('input-card');
+      const noteInput = document.getElementById('input-note');
+
+      cardInput.addEventListener('input', handleCardInput);
+
+      cardInput.addEventListener('keydown', (e) => {
+        if (acOpen && acSuggestions.length > 0) {
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            highlightAutocomplete(acIndex + 1);
+            return;
+          }
+          if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            highlightAutocomplete(acIndex - 1);
+            return;
+          }
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            if (acIndex >= 0) {
+              pickAutocomplete(acIndex);
+            } else {
+              closeAutocomplete();
+              submitEvent();
+            }
+            return;
+          }
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            closeAutocomplete();
+            return;
+          }
+          if (e.key === 'Tab') {
+            if (acIndex >= 0) {
+              pickAutocomplete(acIndex);
+            }
+            return;
+          }
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          submitEvent();
+        }
+      });
+
+      noteInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          submitEvent();
+        }
+      });
+
+      // Close autocomplete when clicking outside
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('#input-card') && !e.target.closest('#autocomplete-list')) {
+          closeAutocomplete();
+        }
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          closeModal('modal-card');
+          closeModal('modal-edit');
+          closeModal('modal-history');
+          closeModal('modal-export');
+          closeConfirmModal();
+          return;
+        }
+        if (currentView !== 'live') return;
+        if (!(e.altKey && !e.ctrlKey && !e.metaKey)) return;
+        const actions = {
+          Digit1: () => selectActor('P1'), Digit2: () => selectActor('P2'),
+          Digit3: () => selectActor('P3'), Digit4: () => selectActor('P4'),
+          KeyN: () => nextTurn(), KeyS: () => toggleScryfallMode(), KeyT: () => toggleTimer(),
+        };
+        const action = actions[e.code];
+        if (!action) return;
+        e.preventDefault();
+        action();
+      });
+    }
+
+    function shortcutKbd(label) {
+      return `<kbd class="font-mono bg-zinc-800 text-zinc-300 px-1 py-0.5 rounded">${label}</kbd>`;
+    }
+
+    function applyShortcutLabels() {
+      document.querySelectorAll('[data-shortcut-title]').forEach((el) => {
+        el.title = el.dataset.shortcutTitle.replace('{mod}', MOD_KEY);
+      });
+      const kbd = document.getElementById('kbd-next-turn');
+      if (kbd) kbd.textContent = `${MOD_KEY}+N`;
+      const hints = document.getElementById('shortcut-hints');
+      if (!hints) return;
+      hints.innerHTML = [
+        `${shortcutKbd(MOD_KEY + '+1..4')} Cambiar Actor`,
+        `${shortcutKbd(MOD_KEY + '+N')} Siguiente Turno`,
+        `${shortcutKbd(MOD_KEY + '+S')} Scryfall`,
+        `${shortcutKbd(MOD_KEY + '+T')} Cronómetro`,
+        `${shortcutKbd('↑/↓/↵')} Elegir carta`,
+      ].map((t) => `<span>${t}</span>`).join('');
+    }
+
+    /* =======================================================================
+       18. INITIALIZATION
+       ======================================================================= */
+    window.addEventListener('DOMContentLoaded', () => {
+      const hadSaved = loadCurrentState();
+      setupEventListeners();
+      applyShortcutLabels();
+      const hasAnyDeck = SEAT_IDS.some((id) => state.players[id].cards.length > 0);
+      if (hadSaved && (state.events.length > 0 || hasAnyDeck)) {
+        switchView('live');
+      } else {
+        switchView('setup');
+      }
+    });
+  </script>
+</body>
+</html>
