@@ -128,7 +128,7 @@
         <div>
           <h2 class="text-lg sm:text-xl font-bold text-white">Configuración de Mesa</h2>
           <p class="text-xs sm:text-sm text-zinc-400 mt-0.5">
-            Precarga los 4 decks en formato Moxfield/Archidekt para habilitar el autocompletado instantáneo durante la partida.
+            Precarga los 4 decks (Plain, Moxfield o Archidekt). Si pegas set + número de colección, se conserva el arte.
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
@@ -332,7 +332,7 @@
   <!-- MODAL: CARD IMAGE PREVIEW (SCRYFALL)                                  -->
   <!-- ===================================================================== -->
   <div id="modal-card" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onclick="closeModalOnBackdrop(event, 'modal-card')">
-    <div class="bg-zinc-900 border border-zinc-800 rounded-2xl max-w-sm w-full overflow-hidden shadow-2xl">
+    <div class="bg-zinc-900 border border-zinc-800 rounded-2xl max-w-sm w-full overflow-hidden shadow-2xl" onclick="event.stopPropagation()">
       <div class="flex items-center justify-between px-4 py-3 border-b border-zinc-800">
         <h3 id="modal-card-title" class="text-sm font-bold text-white truncate pr-2">Carta</h3>
         <button onclick="closeModal('modal-card')" class="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition cursor-pointer">
@@ -356,9 +356,13 @@
           <p class="text-xs text-zinc-500">Puede tratarse de un token personalizado o un nombre abreviado.</p>
         </div>
       </div>
-      <div class="px-4 py-2.5 border-t border-zinc-800 flex items-center justify-between text-xs">
-        <a id="modal-card-scryfall-link" href="#" target="_blank" rel="noopener noreferrer" class="text-indigo-400 hover:text-indigo-300 font-medium">Abrir en Scryfall ↗</a>
-        <button onclick="closeModal('modal-card')" class="px-3 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 cursor-pointer">Cerrar</button>
+      <div class="px-4 py-3 border-t border-zinc-800 space-y-2">
+        <label class="block text-[11px] font-medium text-zinc-400">Arte / impresión</label>
+        <select id="modal-card-print-select" onchange="onCardPrintChange()" class="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"></select>
+        <div class="flex items-center justify-between text-xs pt-1">
+          <a id="modal-card-scryfall-link" href="#" target="_blank" rel="noopener noreferrer" class="text-indigo-400 hover:text-indigo-300 font-medium">Abrir en Scryfall ↗</a>
+          <button onclick="closeModal('modal-card')" class="px-3 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 cursor-pointer">Cerrar</button>
+        </div>
       </div>
     </div>
   </div>
@@ -408,6 +412,10 @@
         <div>
           <label class="block text-xs font-medium text-zinc-400 mb-1">Carta (opcional)</label>
           <input id="edit-card" type="text" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-white" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-zinc-400 mb-1">Scryfall URL (arte)</label>
+          <input id="edit-card-url" type="url" placeholder="https://scryfall.com/card/..." class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-white font-mono" />
         </div>
         <div>
           <label class="block text-xs font-medium text-zinc-400 mb-1">Nota / Detalle</label>
@@ -645,49 +653,71 @@
     let pendingConfirmAction = null;
 
     /* =======================================================================
-       3. DECKLIST PARSING (MOXFIELD / ARCHIDEKT)
+       3. DECKLIST PARSING (PLAIN / MOXFIELD / ARCHIDEKT)
        ======================================================================= */
+    function normalizeCardEntry(c) {
+      if (!c) return null;
+      if (typeof c === 'string') return { name: c };
+      if (c.name) return { name: c.name, set: c.set || '', collector: c.collector || '' };
+      return null;
+    }
+
+    function normalizePlayerCards(p) {
+      if (!Array.isArray(p.cards) || !p.cards.length) {
+        p.cards = parseDecklist(p.rawDecklist || '', p.commander || '');
+      } else {
+        p.cards = p.cards.map(normalizeCardEntry).filter(Boolean);
+      }
+    }
+
+    function cardNameOf(c) {
+      return typeof c === 'string' ? c : (c?.name || '');
+    }
+
+    function scryfallCardUrl(set, collector) {
+      if (!set || !collector) return '';
+      return `https://scryfall.com/card/${String(set).toLowerCase()}/${encodeURIComponent(collector)}`;
+    }
+
+    function findCardEntry(name, pool) {
+      const key = (name || '').toLowerCase();
+      return (pool || []).find((c) => cardNameOf(c).toLowerCase() === key) || null;
+    }
+
+    function parseDeckLine(rawLine) {
+      let line = rawLine.trim();
+      if (!line || line.startsWith('//') || line.startsWith('#')) return null;
+      const ignored = /^(commander|deck|mainboard|sideboard|maybeboard|companions?|lands?|creatures?|artifacts?|enchantments?|instants?|sorceries|planeswalkers?|tokens?|about|name)\b/i;
+      if (ignored.test(line) && !/^\d+/.test(line)) return null;
+      line = line.replace(/^\d+\s*[xX]?\s+/, '');
+      line = line.replace(/\s+\*[A-Za-z0-9]+\*/g, '');
+      line = line.replace(/\s+#.*$/, '');
+      line = line.replace(/\s+\[[^\]]+\].*$/, '');
+      line = line.replace(/\s+\(F\)\s*$/i, '').trim();
+      const m = line.match(/^(.*?)\s+\(([A-Za-z0-9]{2,6})\)\s*([A-Za-z0-9\-★]+)\s*$/);
+      if (m) return { name: m[1].trim(), set: m[2].toLowerCase(), collector: m[3] };
+      return line ? { name: line } : null;
+    }
+
     function parseDecklist(rawText, commanderName = '') {
-      const lines = (rawText || '').split(/\r?\n/);
-      const seen = new Set();
       const cards = [];
-
-      // Always include commander(s) in searchable list (split by " / " or " // " for partners if needed)
-      if (commanderName && commanderName.trim()) {
-        const cmdClean = commanderName.trim();
-        seen.add(cmdClean.toLowerCase());
-        cards.push(cmdClean);
-      }
-
-      const ignoredHeaders = /^(commander|deck|mainboard|sideboard|maybeboard|companions?|lands?|creatures?|artifacts?|enchantments?|instants?|sorceries|planeswalkers?|tokens?|about|name)\b/i;
-
-      for (let rawLine of lines) {
-        let line = rawLine.trim();
-        if (!line) continue;
-        if (line.startsWith('//') || line.startsWith('#')) continue;
-        if (ignoredHeaders.test(line) && !/^\d+/.test(line)) continue;
-
-        // Remove leading quantity like "1 ", "1x ", "4X "
-        line = line.replace(/^\d+\s*[xX]?\s+/, '');
-
-        // Remove Moxfield/Archidekt trailing tags: *F*, *E*, *CMDR*, #!Ramp, [Commander{top}]
-        line = line.replace(/\s+\*[A-Za-z0-9]+\*/g, '');
-        line = line.replace(/\s+#.*$/, '');
-        line = line.replace(/\s+\[[^\]]+\].*$/, '');
-
-        // Remove set code and collector number like "(CMM) 123" or "(2XM) 190a"
-        line = line.replace(/\s+\([A-Za-z0-9]{2,6}\)\s*[A-Za-z0-9\-★]*\s*$/, '');
-
-        // Remove trailing foil/language markers
-        line = line.replace(/\s+\(F\)\s*$/i, '').trim();
-
-        if (!line) continue;
-        const key = line.toLowerCase();
-        if (!seen.has(key)) {
-          seen.add(key);
-          cards.push(line);
+      const byName = new Map();
+      const add = (entry) => {
+        if (!entry?.name) return;
+        const key = entry.name.toLowerCase();
+        const prev = byName.get(key);
+        if (!prev) {
+          byName.set(key, entry);
+          cards.push(entry);
+          return;
         }
-      }
+        if (!prev.set && entry.set) {
+          prev.set = entry.set;
+          prev.collector = entry.collector || '';
+        }
+      };
+      if (commanderName?.trim()) add({ name: commanderName.trim() });
+      for (const rawLine of (rawText || '').split(/\r?\n/)) add(parseDeckLine(rawLine));
       return cards;
     }
 
@@ -702,118 +732,118 @@
           deck: `Commander
 1 Atraxa, Praetors' Voice (2XM) 190
 Deck
-1 Command Tower
-1 Breeding Pool
-1 Overgrown Tomb
-1 Watery Grave
-1 Hallowed Fountain
-1 Exotic Orchard
+1 Command Tower (CMM) 1003
+1 Breeding Pool (RNA) 246
+1 Overgrown Tomb (GRN) 253
+1 Watery Grave (GRN) 259
+1 Hallowed Fountain (RNA) 251
+1 Exotic Orchard (CMM) 993
 1 Sol Ring (CMM) 410
-1 Arcane Signet
-1 Farseek
-1 Nature's Lore
-1 Three Visits
-1 Cultivate
+1 Arcane Signet (CMM) 367
+1 Farseek (CMM) 891
+1 Nature's Lore (CMM) 904
+1 Three Visits (CMM) 913
+1 Cultivate (CMM) 889
 1 Rhystic Study (WOT) 25
-1 Smothering Tithe
-1 Swords to Plowshares
-1 Path to Exile
-1 Swan Song
-1 Dovin's Veto
-1 Cyclonic Rift
-1 Assassin's Trophy
-1 Doubling Season
-1 Deepglow Skate
-1 Tekuthal, Inquiry Dominus
-1 Teferi, Master of Time
-1 Farewell`,
+1 Smothering Tithe (RNA) 22
+1 Swords to Plowshares (CMM) 63
+1 Path to Exile (CMM) 49
+1 Swan Song (CMM) 118
+1 Dovin's Veto (WAR) 193
+1 Cyclonic Rift (CMM) 84
+1 Assassin's Trophy (GRN) 152
+1 Doubling Season (CMM) 886
+1 Deepglow Skate (CMM) 844
+1 Tekuthal, Inquiry Dominus (ONE) 71
+1 Teferi, Master of Time (M21) 75
+1 Farewell (NEO) 13`,
         },
         P2: {
           name: 'Sofía',
           commander: 'Krenko, Mob Boss',
-          deck: `1 Krenko, Mob Boss
-1 Mountain
-1 Cavern of Souls
-1 Nykthos, Shrine to Nyx
-1 Ancient Tomb
-1 Sol Ring
-1 Ruby Medallion
-1 Arcane Signet
-1 Mana Geyser
-1 Jeska's Will
-1 Skirk Prospector
-1 Goblin Lackey
-1 Goblin Matron
-1 Goblin Chieftain
-1 Goblin Warchief
-1 Hobgoblin Bandit Lord
-1 Muxus, Goblin Grandee
-1 Purphoros, God of the Forge
-1 Impact Tremors
-1 Shared Animosity
-1 Thousand-Year Elixir
-1 Thornbite Staff
-1 Chaos Warp
-1 Deflecting Swat
-1 Blasphemous Act`,
+          deck: `1 Krenko, Mob Boss (CMM) 231
+1 Mountain (NEO) 299
+1 Cavern of Souls (LCI) 269
+1 Nykthos, Shrine to Nyx (THS) 223
+1 Ancient Tomb (CMM) 994
+1 Sol Ring (CMM) 410
+1 Ruby Medallion (CMM) 403
+1 Arcane Signet (CMM) 367
+1 Mana Geyser (CMM) 241
+1 Jeska's Will (CMR) 187
+1 Skirk Prospector (CMM) 256
+1 Goblin Lackey (USG) 190
+1 Goblin Matron (MH1) 129
+1 Goblin Chieftain (M10) 139
+1 Goblin Warchief (DOM) 130
+1 Hobgoblin Bandit Lord (AFR) 147
+1 Muxus, Goblin Grandee (JMP) 24
+1 Purphoros, God of the Forge (THS) 135
+1 Impact Tremors (DTK) 140
+1 Shared Animosity (CMM) 254
+1 Thousand-Year Elixir (CMM) 414
+1 Thornbite Staff (MOR) 145
+1 Chaos Warp (CMM) 214
+1 Deflecting Swat (C20) 53
+1 Blasphemous Act (CMM) 207`,
         },
         P3: {
           name: 'Mateo',
           commander: 'Muldrotha, the Gravetide',
-          deck: `1 Muldrotha, the Gravetide
-1 Command Tower
-1 Zagoth Triome
-1 Polluted Delta
-1 Verdant Catacombs
-1 Misty Rainforest
-1 Strip Mine
-1 Sol Ring
-1 Sakura-Tribe Elder
-1 Wayfarer's Bauble
-1 Lotus Petal
-1 Spore Frog
-1 Eternal Witness
-1 Mystic Remora
-1 Rhystic Study
-1 Animate Dead
-1 Seal of Primordium
-1 Pernicious Deed
-1 Plaguecrafter
-1 Haywire Mite
-1 Kaya's Ghostform
-1 Entomb
-1 Buried Alive
-1 Counterspell
-1 Toxic Deluge`,
+          deck: `1 Muldrotha, the Gravetide (CMM) 352
+1 Command Tower (CMM) 1003
+1 Zagoth Triome (IKO) 259
+1 Polluted Delta (MH3) 224
+1 Verdant Catacombs (MH2) 260
+1 Misty Rainforest (MH2) 250
+1 Strip Mine (CMM) 428
+1 Sol Ring (CMM) 410
+1 Sakura-Tribe Elder (CMM) 908
+1 Wayfarer's Bauble (CMM) 418
+1 Lotus Petal (MB2) 226
+1 Spore Frog (PCY) 126
+1 Eternal Witness (CMM) 890
+1 Mystic Remora (CMM) 110
+1 Rhystic Study (WOT) 25
+1 Animate Dead (CMM) 126
+1 Seal of Primordium (CMM) 911
+1 Pernicious Deed (CMM) 351
+1 Plaguecrafter (GRN) 82
+1 Haywire Mite (BRO) 199
+1 Kaya's Ghostform (WAR) 94
+1 Entomb (CMM) 152
+1 Buried Alive (CMM) 139
+1 Counterspell (CMM) 81
+1 Toxic Deluge (CMM) 191`,
         },
         P4: {
           name: 'Valeria',
           commander: "Yuriko, the Tiger's Shadow",
-          deck: `1 Yuriko, the Tiger's Shadow
-1 Command Tower
-1 Underground Sea
-1 Watery Grave
-1 Morphic Pool
-1 Otawara, Soaring City
-1 Sol Ring
-1 Ornithopter
-1 Changeling Outcast
-1 Slither Blade
-1 Gingerbrute
-1 Ingenious Infiltrator
-1 Mist-Syndicate Naga
-1 Sakashima's Student
-1 Tetsuko Umezawa, Fugitive
-1 Brainstorm
-1 Mystical Tutor
-1 Vampiric Tutor
-1 Sensei's Divining Top
-1 Scroll Rack
-1 Fierce Guardianship
-1 Deadly Rollick
-1 Force of Will
-1 Temporal Trespass
-1 Dig Through Time`,
+          deck: `1 Yuriko, the Tiger's Shadow (CMM) 364
+1 Command Tower (CMM) 1003
+1 Underground Sea (VMA) 323
+1 Watery Grave (GRN) 259
+1 Morphic Pool (CMM) 1015
+1 Otawara, Soaring City (NEO) 271
+1 Sol Ring (CMM) 410
+1 Ornithopter (M20) 233
+1 Changeling Outcast (CMM) 140
+1 Slither Blade (AKH) 74
+1 Gingerbrute (ELD) 219
+1 Ingenious Infiltrator (MH1) 204
+1 Mist-Syndicate Naga (C18) 11
+1 Sakashima's Student (PC2) 24
+1 Tetsuko Umezawa, Fugitive (DOM) 69
+1 Brainstorm (CMM) 78
+1 Mystical Tutor (CMM) 107
+1 Vampiric Tutor (CMM) 195
+1 Sensei's Divining Top (CMM) 409
+1 Scroll Rack (CMM) 408
+1 Fierce Guardianship (CMM) 94
+1 Deadly Rollick (CMM) 147
+1 Force of Will (CMM) 93
+1 Temporal Trespass (CMM) 119
+1 Dig Through Time (CMM) 86`,
         },
       };
 
@@ -857,13 +887,7 @@ Deck
         const parsed = JSON.parse(raw);
         if (parsed && parsed.players && parsed.players.P1) {
           state = Object.assign(createDefaultMatch(), parsed);
-          // Re-parse cards safely
-          SEAT_IDS.forEach((id) => {
-            const p = state.players[id];
-            if (!Array.isArray(p.cards) || p.cards.length === 0) {
-              p.cards = parseDecklist(p.rawDecklist || '', p.commander || '');
-            }
-          });
+          SEAT_IDS.forEach((id) => normalizePlayerCards(state.players[id]));
           return true;
         }
       } catch (err) {
@@ -987,7 +1011,7 @@ Deck
 
             <div>
               <label class="block text-[11px] font-medium text-zinc-400 mb-1">
-                Decklist <span class="text-zinc-600">(pega desde Moxfield / Archidekt: "1 Sol Ring", etc.)</span>
+                Decklist <span class="text-zinc-600">(Plain / Moxfield / Archidekt: "1 Sol Ring" o "1 Sol Ring (CMM) 410")</span>
               </label>
               <textarea
                 rows="6"
@@ -1337,9 +1361,9 @@ Deck
       const starts = [];
       const contains = [];
       for (const card of cards) {
-        const c = card.toLowerCase();
-        if (c.startsWith(q)) starts.push(card);
-        else if (c.includes(q)) contains.push(card);
+        const n = cardNameOf(card).toLowerCase();
+        if (n.startsWith(q)) starts.push(card);
+        else if (n.includes(q)) contains.push(card);
       }
       return [...starts, ...contains].slice(0, 12);
     }
@@ -1350,7 +1374,7 @@ Deck
       for (const id of SEAT_IDS) {
         if (id === state.activePlayer) continue;
         for (const card of state.players[id].cards || []) {
-          const k = card.toLowerCase();
+          const k = cardNameOf(card).toLowerCase();
           if (seen.has(k)) continue;
           seen.add(k);
           out.push(card);
@@ -1388,7 +1412,7 @@ Deck
           const res = await fetch(url, { signal: scryfallAbortController.signal });
           if (!res.ok) throw new Error('Scryfall error');
           const data = await res.json();
-          const list = Array.isArray(data.data) ? data.data.slice(0, 12) : [];
+          const list = (Array.isArray(data.data) ? data.data.slice(0, 12) : []).map((n) => ({ name: n }));
           renderAutocomplete(list, 'scryfall');
         } catch (err) {
           if (err.name !== 'AbortError') {
@@ -1419,7 +1443,11 @@ Deck
 
       acIndex = 0;
       acOpen = true;
-      listEl.innerHTML = items.map((card, idx) => `
+      const srcLabel = source === 'scryfall' ? 'Scryfall' : source === 'steal' ? 'Steal' : 'Deck';
+      listEl.innerHTML = items.map((card, idx) => {
+        const name = cardNameOf(card);
+        const setHint = card.set ? ` ${String(card.set).toUpperCase()}` : '';
+        return `
         <li
           data-idx="${idx}"
           onmousedown="event.preventDefault(); pickAutocomplete(${idx})"
@@ -1428,10 +1456,10 @@ Deck
             idx === acIndex ? 'bg-indigo-600 text-white' : 'text-zinc-200 hover:bg-zinc-800'
           }"
         >
-          <span class="truncate font-medium">${escapeHtml(card)}</span>
-          <span class="text-[10px] font-mono uppercase ml-2 shrink-0 ${idx === acIndex ? 'text-indigo-200' : 'text-zinc-500'}">${source === 'scryfall' ? 'Scryfall' : source === 'steal' ? 'Steal' : 'Deck'}</span>
-        </li>
-      `).join('');
+          <span class="truncate font-medium">${escapeHtml(name)}${setHint ? `<span class="font-mono text-[10px] opacity-70 ml-1">${escapeHtml(setHint.trim())}</span>` : ''}</span>
+          <span class="text-[10px] font-mono uppercase ml-2 shrink-0 ${idx === acIndex ? 'text-indigo-200' : 'text-zinc-500'}">${srcLabel}</span>
+        </li>`;
+      }).join('');
       listEl.classList.remove('hidden');
     }
 
@@ -1454,9 +1482,28 @@ Deck
     function pickAutocomplete(idx) {
       if (idx < 0 || idx >= acSuggestions.length) return;
       const input = document.getElementById('input-card');
-      input.value = acSuggestions[idx];
+      input.value = cardNameOf(acSuggestions[idx]);
       closeAutocomplete();
       input.focus();
+    }
+
+    function resolvePoolForActor() {
+      if (stealMode) return cardsFromOtherDecks();
+      return state.players[state.selectedActor]?.cards || [];
+    }
+
+    function entryFromCardName(name) {
+      return findCardEntry(name, resolvePoolForActor());
+    }
+
+    async function resolveNamedScryfall(name) {
+      try {
+        const res = await fetch(`https://api.scryfall.com/cards/named?exact=${encodeURIComponent(name)}`);
+        if (!res.ok) return null;
+        return await res.json();
+      } catch {
+        return null;
+      }
     }
 
     function closeAutocomplete() {
@@ -1473,20 +1520,29 @@ Deck
     /* =======================================================================
        11. EVENT LOGGING, EDITING & DELETION
        ======================================================================= */
-    function submitEvent() {
+    async function submitEvent() {
       const cardInput = document.getElementById('input-card');
       const noteInput = document.getElementById('input-note');
-
       let cardName = cardInput.value.trim();
       if (cardName.startsWith('*')) cardName = cardName.slice(1).trim();
       const note = noteInput.value.trim();
-
       if (!cardName && !note) {
         showToast('Escribe una carta o una nota para registrar el evento.', 'error');
         cardInput.focus();
         return;
       }
-
+      const entry = cardName ? entryFromCardName(cardName) : null;
+      let cardURL = entry ? scryfallCardUrl(entry.set, entry.collector) : '';
+      let cardSet = entry?.set || '';
+      let cardCollector = entry?.collector || '';
+      if (cardName && !cardURL) {
+        const data = await resolveNamedScryfall(cardName);
+        if (data?.scryfall_uri) {
+          cardURL = data.scryfall_uri.split('?')[0];
+          cardSet = data.set || '';
+          cardCollector = data.collector_number || '';
+        }
+      }
       const newEvent = {
         id: 'ev_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
         turn: state.turn,
@@ -1494,16 +1550,16 @@ Deck
         actor: state.selectedActor,
         type: state.selectedEventType,
         card: cardName,
+        cardURL,
+        cardSet,
+        cardCollector,
         note: note,
         stolen: !!stealMode,
         timestamp: formatDuration(getElapsedSeconds()),
         createdAt: new Date().toISOString(),
       };
-
       state.events.push(newEvent);
       saveCurrentState();
-
-      // Clear inputs and restore focus immediately
       cardInput.value = '';
       noteInput.value = '';
       closeAutocomplete();
@@ -1529,6 +1585,7 @@ Deck
       document.getElementById('edit-timestamp').value = ev.timestamp;
       document.getElementById('edit-type').value = ev.type;
       document.getElementById('edit-card').value = ev.card || '';
+      document.getElementById('edit-card-url').value = ev.cardURL || '';
       document.getElementById('edit-note').value = ev.note || '';
       document.getElementById('edit-stolen').checked = !!ev.stolen;
 
@@ -1554,6 +1611,7 @@ Deck
       ev.activePlayer = document.getElementById('edit-active-player').value;
       ev.actor = document.getElementById('edit-actor').value;
       ev.card = document.getElementById('edit-card').value.trim();
+      ev.cardURL = document.getElementById('edit-card-url').value.trim();
       ev.note = document.getElementById('edit-note').value.trim();
       ev.stolen = document.getElementById('edit-stolen').checked;
 
@@ -1701,7 +1759,7 @@ Deck
                       ${ev.card ? `
                         <button
                           type="button"
-                          onclick="openCardPreview('${escapeJs(ev.card)}')"
+                          onclick="openCardPreview('${escapeJs(ev.card)}', '${ev.id}')"
                           class="text-sm font-semibold text-indigo-300 hover:text-indigo-200 underline decoration-indigo-500/40 underline-offset-2 hover:decoration-indigo-300 transition cursor-pointer text-left"
                         >${escapeHtml(ev.card)}</button>
                       ` : ''}
@@ -1730,33 +1788,102 @@ Deck
     /* =======================================================================
        13. CARD IMAGE PREVIEW MODAL (SCRYFALL)
        ======================================================================= */
-    function openCardPreview(cardName) {
-      const modal = document.getElementById('modal-card');
-      const titleEl = document.getElementById('modal-card-title');
+    let previewEventId = null;
+    let previewPrints = [];
+
+    function showCardImg(url, alt) {
       const loadingEl = document.getElementById('modal-card-loading');
       const imgEl = document.getElementById('modal-card-img');
       const errEl = document.getElementById('modal-card-error');
-      const linkEl = document.getElementById('modal-card-scryfall-link');
-
-      titleEl.textContent = cardName;
-      linkEl.href = `https://scryfall.com/search?q=${encodeURIComponent('!"' + cardName + '"')}`;
-
       loadingEl.classList.remove('hidden');
       imgEl.classList.add('hidden');
       errEl.classList.add('hidden');
-      modal.classList.remove('hidden');
+      imgEl.onload = () => { loadingEl.classList.add('hidden'); imgEl.classList.remove('hidden'); };
+      imgEl.onerror = () => { loadingEl.classList.add('hidden'); errEl.classList.remove('hidden'); };
+      imgEl.src = url;
+      imgEl.alt = alt || '';
+    }
 
-      const imgUrl = `https://api.scryfall.com/cards/named?exact=${encodeURIComponent(cardName)}&format=image&version=normal`;
-      imgEl.onload = () => {
-        loadingEl.classList.add('hidden');
-        imgEl.classList.remove('hidden');
-      };
-      imgEl.onerror = () => {
-        loadingEl.classList.add('hidden');
-        errEl.classList.remove('hidden');
-      };
-      imgEl.src = imgUrl;
-      imgEl.alt = cardName;
+    function printLabel(p) {
+      return `${(p.set || '').toUpperCase()} #${p.collector_number} — ${p.set_name || p.set}`;
+    }
+
+    function applyPrintToUi(p) {
+      const uri = (p.scryfall_uri || '').split('?')[0];
+      document.getElementById('modal-card-scryfall-link').href = uri || '#';
+      const img = p.image_uris?.normal || p.card_faces?.[0]?.image_uris?.normal || '';
+      if (img) showCardImg(img, p.name);
+    }
+
+    function fillPrintSelect(prints, selected) {
+      const sel = document.getElementById('modal-card-print-select');
+      previewPrints = prints.slice(0, 40);
+      sel.innerHTML = previewPrints.map((p, i) => {
+        const key = `${p.set}|${p.collector_number}`;
+        const cur = selected && `${selected.set}|${selected.collector}` === key;
+        return `<option value="${i}" ${cur ? 'selected' : ''}>${escapeHtml(printLabel(p))}</option>`;
+      }).join('');
+      if (!selected && previewPrints[0]) sel.value = '0';
+    }
+
+    async function fetchCardPrints(cardName) {
+      const q = encodeURIComponent(`!"${cardName}"`);
+      const res = await fetch(`https://api.scryfall.com/cards/search?q=${q}&unique=prints&order=released`);
+      if (!res.ok) throw new Error('prints');
+      const data = await res.json();
+      return Array.isArray(data.data) ? data.data : [];
+    }
+
+    function onCardPrintChange() {
+      const idx = parseInt(document.getElementById('modal-card-print-select').value, 10);
+      const p = previewPrints[idx];
+      if (!p) return;
+      applyPrintToUi(p);
+      if (!previewEventId) return;
+      const ev = state.events.find((e) => e.id === previewEventId);
+      if (!ev) return;
+      ev.cardURL = (p.scryfall_uri || '').split('?')[0];
+      ev.cardSet = p.set || '';
+      ev.cardCollector = p.collector_number || '';
+      saveCurrentState();
+      renderTimeline();
+    }
+
+    async function openCardPreview(cardName, eventId) {
+      previewEventId = eventId || null;
+      const ev = previewEventId ? state.events.find((e) => e.id === previewEventId) : null;
+      document.getElementById('modal-card-title').textContent = cardName;
+      document.getElementById('modal-card').classList.remove('hidden');
+      document.getElementById('modal-card-print-select').innerHTML = '';
+      const set = ev?.cardSet || '';
+      const collector = ev?.cardCollector || '';
+      if (set && collector) {
+        showCardImg(`https://api.scryfall.com/cards/${set}/${encodeURIComponent(collector)}?format=image&version=normal`, cardName);
+        document.getElementById('modal-card-scryfall-link').href = ev.cardURL || scryfallCardUrl(set, collector);
+      } else if (ev?.cardURL) {
+        document.getElementById('modal-card-scryfall-link').href = ev.cardURL;
+        showCardImg(`https://api.scryfall.com/cards/named?exact=${encodeURIComponent(cardName)}&format=image&version=normal`, cardName);
+      } else {
+        showCardImg(`https://api.scryfall.com/cards/named?exact=${encodeURIComponent(cardName)}&format=image&version=normal`, cardName);
+        document.getElementById('modal-card-scryfall-link').href = `https://scryfall.com/search?q=${encodeURIComponent('!"' + cardName + '"')}`;
+      }
+      try {
+        const prints = await fetchCardPrints(cardName);
+        const pref = { set, collector };
+        fillPrintSelect(prints, pref);
+        const sel = document.getElementById('modal-card-print-select');
+        const matchIdx = previewPrints.findIndex(
+          (p) => pref.set && `${p.set}|${p.collector_number}` === `${pref.set}|${pref.collector}`
+        );
+        if (matchIdx >= 0) {
+          sel.value = String(matchIdx);
+          applyPrintToUi(previewPrints[matchIdx]);
+        } else if (!pref.set && previewPrints[0]) {
+          applyPrintToUi(previewPrints[0]);
+        }
+      } catch {
+        /* keep initial image */
+      }
     }
 
     /* =======================================================================
@@ -1836,6 +1963,7 @@ Deck
 
       if (timerRunning) toggleTimer();
       state = Object.assign(createDefaultMatch(), JSON.parse(JSON.stringify(found)));
+      SEAT_IDS.forEach((id) => normalizePlayerCards(state.players[id]));
       SEAT_IDS.forEach((id) => {
         const p = state.players[id];
         p.cards = parseDecklist(p.rawDecklist || '', p.commander || '');
@@ -1939,7 +2067,9 @@ Deck
             lastKey = key;
           }
           const actorName = state.players[ev.actor]?.name || ev.actor;
-          const cardPart = ev.card ? ` **${ev.card}**` : '';
+          const cardPart = ev.card
+            ? (ev.cardURL ? ` **[${ev.card}](${ev.cardURL})**` : ` **${ev.card}**`)
+            : '';
           const notePart = ev.note ? (ev.card ? ` — ${ev.note}` : ` ${ev.note}`) : '';
           const stealPart = ev.stolen ? ' (Steal)' : '';
           lines.push(`- \`${ev.timestamp}\` **[${ev.actor} ${actorName}]** \`${ev.type}\`${stealPart}${cardPart}${notePart}`);
@@ -2048,7 +2178,8 @@ Deck
                     commander: p.commander || '',
                     startingLife: p.startingLife ?? 40,
                     life: p.finalLife ?? p.startingLife ?? 40,
-                    rawDecklist: p.rawDecklist || (Array.isArray(p.decklist) ? p.decklist.join('\n') : ''),
+                    rawDecklist: p.rawDecklist || (Array.isArray(p.decklist)
+                      ? p.decklist.map((c) => (typeof c === 'string' ? c : c.name)).join('\n') : ''),
                     cards: Array.isArray(p.decklist) ? p.decklist : parseDecklist(p.rawDecklist || '', p.commander || ''),
                   };
                 }
@@ -2062,6 +2193,7 @@ Deck
           }
 
           if (timerRunning) toggleTimer();
+          SEAT_IDS.forEach((id) => normalizePlayerCards(imported.players[id]));
           state = imported;
           saveCurrentState();
           renderSetup();

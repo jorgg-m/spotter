@@ -12,9 +12,20 @@ O sirve el archivo con cualquier static server. Requiere conexión para Tailwind
 
 ## Flujo
 
-1. **Setup** — Título, fecha, notas; nombre, comandante, vida inicial y decklist (Moxfield/Archidekt) por asiento P1–P4.
-2. **Captura** — Cronómetro, turnos, vida, eventos (Land, Cast, Trigger, Interaction, Combat/Life, Note) con autocomplete local, Steal o Scryfall.
-3. **Historial / Exportar** — Archiva partidas en el navegador; exporta Markdown o JSON; importa JSON.
+1. **Setup** — Título, fecha, notas; nombre, comandante, vida inicial y decklist (Plain / Moxfield / Archidekt) por asiento P1–P4.
+2. **Captura** — Cronómetro, turnos, vida, eventos con autocomplete local, Steal o Scryfall; cada evento guarda `cardURL` del arte Scryfall.
+3. **Historial / Exportar** — Archiva partidas; exporta Markdown (con links a Scryfall) o JSON.
+
+## Decklists y arte
+
+Pega texto en cualquiera de estos formatos (se preserva la impresión si viene set + número):
+
+| Formato | Ejemplo |
+|--------|---------|
+| Plain | `1 Sol Ring` |
+| Moxfield / Archidekt | `1 Sol Ring (CMM) 410` |
+
+Las cartas del deck se guardan como `{ name, set?, collector? }`. Al registrar un evento se rellena `cardURL` (`https://scryfall.com/card/{set}/{collector}` o impresión default vía API). En el preview de la timeline puedes cambiar la impresión; eso actualiza `cardURL` y re-guarda el evento.
 
 ## Atajos (vista Captura)
 
