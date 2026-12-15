@@ -250,7 +250,7 @@
                 id="input-card"
                 type="text"
                 autocomplete="off"
-                placeholder="Escribe carta del deck o *Carta para Scryfall..."
+                placeholder="Carta del deck, *Carta (Scryfall) o ? (no identificada)"
                 class="w-full bg-zinc-950 border border-zinc-700 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none"
               />
               <span id="scryfall-spinner" class="hidden absolute right-3 top-1/2 -translate-y-1/2">
@@ -324,7 +324,7 @@
               <option value="ALL">Todos los eventos</option>
               <option value="Land">Land</option>
               <option value="Cast">Cast</option>
-              <option value="Trigger">Trigger</option>
+              <option value="Trigger">Trigger/Activated</option>
               <option value="Interaction">Interaction</option>
               <option value="Combat/Life">Combat/Life</option>
               <option value="Note">Note</option>
@@ -408,7 +408,7 @@
             <select id="edit-type" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-white">
               <option value="Land">Land</option>
               <option value="Cast">Cast</option>
-              <option value="Trigger">Trigger</option>
+              <option value="Trigger">Trigger/Activated</option>
               <option value="Interaction">Interaction</option>
               <option value="Combat/Life">Combat/Life</option>
               <option value="Note">Note</option>
@@ -610,12 +610,14 @@
     const EVENT_TYPES = [
       { id: 'Land', label: 'Land', key: 'L', code: 'KeyL', badge: 'bg-lime-500/15 text-lime-300 border-lime-500/30', active: 'bg-lime-500 text-zinc-950 border-lime-400 font-bold' },
       { id: 'Cast', label: 'Cast', key: 'C', code: 'KeyC', badge: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30', active: 'bg-indigo-500 text-white border-indigo-400 font-bold' },
-      { id: 'Trigger', label: 'Trigger', key: 'T', code: 'KeyT', badge: 'bg-violet-500/15 text-violet-300 border-violet-500/30', active: 'bg-violet-500 text-white border-violet-400 font-bold' },
+      { id: 'Trigger', label: 'Trigger/Activated', key: 'T', code: 'KeyT', badge: 'bg-violet-500/15 text-violet-300 border-violet-500/30', active: 'bg-violet-500 text-white border-violet-400 font-bold' },
       { id: 'Interaction', label: 'Interaction', key: 'I', code: 'KeyI', badge: 'bg-red-500/15 text-red-300 border-red-500/30', active: 'bg-red-500 text-white border-red-400 font-bold' },
       { id: 'Combat/Life', label: 'Combat/Life', key: 'F', code: 'KeyF', badge: 'bg-orange-500/15 text-orange-300 border-orange-500/30', active: 'bg-orange-500 text-zinc-950 border-orange-400 font-bold' },
       { id: 'Note', label: 'Note', key: 'N', code: 'KeyN', badge: 'bg-zinc-700/40 text-zinc-300 border-zinc-600/50', active: 'bg-zinc-200 text-zinc-950 border-white font-bold' },
       { id: 'Dead', label: '💀 Dead', key: 'D', code: 'KeyD', badge: 'bg-rose-600/20 text-rose-300 border-rose-500/50', active: 'bg-rose-600 text-white border-rose-400 font-bold' },
     ];
+
+    const DEFAULT_EVENT_TYPE = 'Cast';
 
     const MOD_KEY = /Mac|iPhone|iPod|iPad/.test(navigator.platform || navigator.userAgent || '') ? '⌥' : 'Alt';
 
@@ -681,6 +683,18 @@
 
     function normalizeMatchShape(m) {
       m.turnOrder = sanitizeTurnOrder(m.turnOrder);
+      // Repair events saved with "Name (SET) 123" as the card name
+      (m.events || []).forEach((ev) => {
+        if (!ev.card) return;
+        const e = parseCardText(ev.card);
+        if (!e || e.name === ev.card) return;
+        ev.card = e.name;
+        if (e.set && !ev.cardSet) {
+          ev.cardSet = e.set;
+          ev.cardCollector = e.collector || '';
+          if (!ev.cardURL) ev.cardURL = scryfallCardUrl(e.set, e.collector);
+        }
+      });
       return syncEliminations(m);
     }
 
@@ -719,9 +733,28 @@
         state.winner = alive[0];
         showToast(`🏆 ${state.players[alive[0]].name} gana la partida.`, 'success');
       }
-      if (state.players[state.selectedActor]?.eliminated && state.selectedActor !== state.activePlayer) {
+      // If the player whose turn it is just lost, hand the turn to the next living player
+      if (state.players[state.activePlayer]?.eliminated && alive.length > 0) {
+        const next = nextAliveSeat(state.activePlayer);
+        if (next) {
+          if (next.wrapped) state.turn += 1;
+          state.activePlayer = next.id;
+        }
+      }
+      if (state.players[state.selectedActor]?.eliminated) {
         state.selectedActor = state.activePlayer;
       }
+    }
+
+    // Next living seat after `fromId` in turn order; wrapped = we passed the end of the round
+    function nextAliveSeat(fromId) {
+      const order = getTurnOrder();
+      const currentIdx = Math.max(0, order.indexOf(fromId));
+      for (let step = 1; step <= order.length; step++) {
+        const id = order[(currentIdx + step) % order.length];
+        if (!state.players[id].eliminated) return { id, wrapped: currentIdx + step >= order.length };
+      }
+      return null;
     }
 
     function alivePlayers() {
@@ -740,10 +773,26 @@
 
     function normalizePlayerCards(p) {
       if (!Array.isArray(p.cards) || !p.cards.length) {
-        p.cards = parseDecklist(p.rawDecklist || '', p.commander || '');
+        p.cards = deckCards(p);
       } else {
         p.cards = p.cards.map(normalizeCardEntry).filter(Boolean);
+        applyPrintOverrides(p);
       }
+    }
+
+    // Printings chosen in the card preview apply to the whole deck and survive decklist re-parsing
+    function applyPrintOverrides(p) {
+      const ov = p.printOverrides || {};
+      (p.cards || []).forEach((c) => {
+        const o = ov[cardNameOf(c).toLowerCase()];
+        if (o) { c.set = o.set; c.collector = o.collector; }
+      });
+      return p.cards;
+    }
+
+    function deckCards(p) {
+      p.cards = parseDecklist(p.rawDecklist || '', p.commander || '');
+      return applyPrintOverrides(p);
     }
 
     function cardNameOf(c) {
@@ -764,15 +813,27 @@
       let line = rawLine.trim();
       if (!line || line.startsWith('//') || line.startsWith('#')) return null;
       const ignored = /^(commander|deck|mainboard|sideboard|maybeboard|companions?|lands?|creatures?|artifacts?|enchantments?|instants?|sorceries|planeswalkers?|tokens?|about|name)\b/i;
-      if (ignored.test(line) && !/^\d+/.test(line)) return null;
+      if (ignored.test(line) && !/^\d+/.test(line) && !/^\S+'/.test(line)) return null;
+      return parseCardText(line);
+    }
+
+    // Strips quantity, set code, collector number and Moxfield/Archidekt tags from one card line
+    function parseCardText(rawLine) {
+      let line = String(rawLine || '').trim();
       line = line.replace(/^\d+\s*[xX]?\s+/, '');
       line = line.replace(/\s+\*[A-Za-z0-9]+\*/g, '');
       line = line.replace(/\s+#.*$/, '');
       line = line.replace(/\s+\[[^\]]+\].*$/, '');
       line = line.replace(/\s+\(F\)\s*$/i, '').trim();
-      const m = line.match(/^(.*?)\s+\(([A-Za-z0-9]{2,6})\)\s*([A-Za-z0-9\-★]+)\s*$/);
-      if (m) return { name: m[1].trim(), set: m[2].toLowerCase(), collector: m[3] };
+      const m = line.match(/^(.*?)\s*\(([A-Za-z0-9]{2,6})\)\s*([A-Za-z0-9\-★]+)?\s*$/);
+      if (m) return { name: m[1].trim(), set: m[2].toLowerCase(), collector: m[3] || '' };
       return line ? { name: line } : null;
+    }
+
+    // "Phelia, Exuberant Shepherd (MH3) 364" -> "Phelia, Exuberant Shepherd"
+    function cleanCardName(raw) {
+      const e = parseCardText(raw);
+      return e?.name || String(raw || '').trim();
     }
 
     function parseDecklist(rawText, commanderName = '') {
@@ -792,7 +853,7 @@
           prev.collector = entry.collector || '';
         }
       };
-      if (commanderName?.trim()) add({ name: commanderName.trim() });
+      if (commanderName?.trim()) add(parseCardText(commanderName));
       for (const rawLine of (rawText || '').split(/\r?\n/)) add(parseDeckLine(rawLine));
       return cards;
     }
@@ -932,6 +993,7 @@ Deck
         state.players[id].startingLife = 40;
         state.players[id].life = 40;
         state.players[id].rawDecklist = s.deck;
+        state.players[id].printOverrides = {};
         state.players[id].cards = parseDecklist(s.deck, s.commander);
       });
 
@@ -1022,7 +1084,7 @@ Deck
       // Ensure latest setup inputs are synced
       SEAT_IDS.forEach((id) => {
         const p = state.players[id];
-        p.cards = parseDecklist(p.rawDecklist, p.commander);
+        p.cards = deckCards(p);
       });
       state.turnOrder = getTurnOrder();
       if (!state.events.length) {
@@ -1181,7 +1243,7 @@ Deck
       }
 
       if (field === 'rawDecklist' || field === 'commander') {
-        p.cards = parseDecklist(p.rawDecklist, p.commander);
+        p.cards = deckCards(p);
         const countEl = document.getElementById(`deck-count-${seatId}`);
         if (countEl) countEl.textContent = `${p.cards.length} cartas`;
       }
@@ -1266,18 +1328,13 @@ Deck
     }
 
     function nextTurn() {
-      const order = getTurnOrder();
       if (alivePlayers().length === 0) {
         showToast('No quedan jugadores vivos.', 'error');
         return;
       }
-      const currentIdx = Math.max(0, order.indexOf(state.activePlayer));
-      let step = 1;
-      while (step <= order.length && state.players[order[(currentIdx + step) % order.length]].eliminated) step++;
-      if (currentIdx + step >= order.length) {
-        state.turn += 1;
-      }
-      state.activePlayer = order[(currentIdx + step) % order.length];
+      const next = nextAliveSeat(state.activePlayer);
+      if (next.wrapped) state.turn += 1;
+      state.activePlayer = next.id;
       // Switch selected Actor to the new Active Player for effortless land-drop logging
       state.selectedActor = state.activePlayer;
       saveCurrentState();
@@ -1298,6 +1355,11 @@ Deck
 
     function setActivePlayerManual(seatId) {
       if (!SEAT_IDS.includes(seatId)) return;
+      if (state.players[seatId].eliminated) {
+        showToast(`${state.players[seatId].name} ya fue eliminado; no tiene turno.`, 'error');
+        renderTurnBar();
+        return;
+      }
       state.activePlayer = seatId;
       state.selectedActor = seatId;
       saveCurrentState();
@@ -1323,7 +1385,7 @@ Deck
     function renderTurnBar() {
       document.getElementById('turn-badge').textContent = `Turno ${state.turn}`;
       const sel = document.getElementById('active-player-select');
-      sel.innerHTML = getTurnOrder().map((id) => {
+      sel.innerHTML = getTurnOrder().filter((id) => !state.players[id].eliminated || id === state.activePlayer).map((id) => {
         const p = state.players[id];
         return `<option value="${id}" ${state.activePlayer === id ? 'selected' : ''}>${id}: ${escapeHtml(p.name)}${p.eliminated ? ' 💀' : ''}</option>`;
       }).join('');
@@ -1359,7 +1421,7 @@ Deck
                   ${isActor ? `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300">Actor</span>` : ''}
                 </div>
                 <p class="text-xs text-zinc-400 truncate mt-0.5" title="${escapeHtml(p.commander || 'Sin comandante')}">
-                  ${p.commander ? escapeHtml(p.commander) : '<span class="italic text-zinc-600">Sin comandante</span>'}
+                  ${p.commander ? escapeHtml(cleanCardName(p.commander)) : '<span class="italic text-zinc-600">Sin comandante</span>'}
                 </p>
               </div>
 
@@ -1391,10 +1453,51 @@ Deck
       }).join('');
     }
 
+    // Every life change is logged as a Combat/Life event (turn + amount), so it can carry a comment.
+    // Rapid clicks on the same player in the same turn are merged into one event.
+    const LIFE_MERGE_MS = 6000;
     function changeLife(seatId, delta) {
-      state.players[seatId].life += delta;
+      const p = state.players[seatId];
+      const before = p.life;
+      p.life += delta;
+      const last = state.events[state.events.length - 1];
+      const merge = last && last.lifeDelta !== undefined && last.actor === seatId && last.turn === state.turn
+        && Date.now() - new Date(last.updatedAt || last.createdAt).getTime() < LIFE_MERGE_MS;
+      if (merge) {
+        last.lifeDelta += delta;
+        last.lifeTo = p.life;
+        last.updatedAt = new Date().toISOString();
+        if (last.lifeDelta === 0) state.events.pop();
+      } else {
+        state.events.push({
+          id: 'ev_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          turn: state.turn,
+          activePlayer: state.activePlayer,
+          actor: seatId,
+          type: 'Combat/Life',
+          card: '',
+          cardURL: '',
+          cardSet: '',
+          cardCollector: '',
+          note: '',
+          stolen: false,
+          lifeDelta: delta,
+          lifeFrom: before,
+          lifeTo: p.life,
+          timestamp: formatDuration(getElapsedSeconds()),
+          createdAt: new Date().toISOString(),
+        });
+      }
       saveCurrentState();
       renderPlayersStrip();
+      renderStats();
+      renderTimeline();
+    }
+
+    function lifeLabel(ev) {
+      if (ev.lifeDelta === undefined) return '';
+      const sign = ev.lifeDelta > 0 ? '+' : '−';
+      return `${sign}${Math.abs(ev.lifeDelta)} vida (${ev.lifeFrom}→${ev.lifeTo})`;
     }
 
     function toggleEliminated(seatId) {
@@ -1574,7 +1677,7 @@ Deck
     function handleCardInput() {
       const input = document.getElementById('input-card');
       const trimmed = input.value.trim();
-      if (!trimmed) { closeAutocomplete(); return; }
+      if (!trimmed || trimmed.startsWith('?')) { closeAutocomplete(); return; }
       const useScryfall = scryfallMode || trimmed.startsWith('*');
       const query = trimmed.startsWith('*') ? trimmed.slice(1).trim() : trimmed;
       if (useScryfall) {
@@ -1713,17 +1816,26 @@ Deck
       const noteInput = document.getElementById('input-note');
       let cardName = cardInput.value.trim();
       if (cardName.startsWith('*')) cardName = cardName.slice(1).trim();
+      // "?" / "?2" = unidentified card tag; same tag = same card, fixed later everywhere
+      const unknownMatch = cardName.match(/^\?\s*(\d*)$/);
+      let unknownTag = null;
+      if (unknownMatch) {
+        unknownTag = unknownMatch[1] ? parseInt(unknownMatch[1], 10) : nextUnknownTag();
+        cardName = `?${unknownTag}`;
+      } else {
+        cardName = cleanCardName(cardName);
+      }
       const note = noteInput.value.trim();
       if (!cardName && !note && state.selectedEventType !== 'Dead') {
         showToast('Escribe una carta o una nota para registrar el evento.', 'error');
         cardInput.focus();
         return;
       }
-      const entry = cardName ? entryFromCardName(cardName) : null;
+      const entry = cardName && !unknownTag ? entryFromCardName(cardName) : null;
       let cardURL = entry ? scryfallCardUrl(entry.set, entry.collector) : '';
       let cardSet = entry?.set || '';
       let cardCollector = entry?.collector || '';
-      if (cardName && !cardURL) {
+      if (cardName && !cardURL && !unknownTag) {
         const data = await resolveNamedScryfall(cardName);
         if (data?.scryfall_uri) {
           cardURL = data.scryfall_uri.split('?')[0];
@@ -1743,6 +1855,7 @@ Deck
         cardCollector,
         note: note,
         stolen: !!stealMode,
+        ...(unknownTag ? { unknownTag } : {}),
         timestamp: formatDuration(getElapsedSeconds()),
         createdAt: new Date().toISOString(),
       };
@@ -1755,18 +1868,74 @@ Deck
         renderCaptureControls();
         showToast(`💀 ${state.players[newEvent.actor].name} queda fuera de los turnos.`, 'info');
       }
+      // Vuelve al tipo más habitual (Cast) para registrar el siguiente evento rápido
+      state.selectedEventType = DEFAULT_EVENT_TYPE;
       saveCurrentState();
       cardInput.value = '';
       noteInput.value = '';
       closeAutocomplete();
+      renderCaptureControls();
       renderStats();
       renderTimeline();
       cardInput.focus();
     }
 
+    function nextUnknownTag() {
+      const used = state.events.map((e) => e.unknownTag || 0);
+      return Math.max(0, ...used) + 1;
+    }
+
+    function isUnknownCard(ev) {
+      return !!ev.unknownTag && ev.card === `?${ev.unknownTag}`;
+    }
+
+    // Replaces "?N" with the real card in every event carrying that tag
+    async function identifyUnknown(tag) {
+      const raw = prompt(`¿Qué carta es la no identificada #${tag}?`, '');
+      if (raw === null) return;
+      const name = cleanCardName(raw.replace(/^\*/, ''));
+      if (!name) return;
+      const evs = state.events.filter((e) => e.unknownTag === tag && isUnknownCard(e));
+      if (!evs.length) return;
+      // Prefer the printing from the owner's deck, else ask Scryfall
+      const first = evs[0];
+      const ownerId = !first.stolen ? first.actor
+        : SEAT_IDS.find((id) => id !== first.actor && findCardEntry(name, state.players[id].cards)) || first.actor;
+      const deckEntry = findCardEntry(name, state.players[ownerId]?.cards);
+      let finalName = deckEntry ? cardNameOf(deckEntry) : name;
+      let set = deckEntry?.set || '';
+      let collector = deckEntry?.collector || '';
+      let url = scryfallCardUrl(set, collector);
+      if (!url) {
+        const data = await resolveNamedScryfall(name);
+        if (data?.scryfall_uri) {
+          finalName = data.name || finalName;
+          url = data.scryfall_uri.split('?')[0];
+          set = data.set || '';
+          collector = data.collector_number || '';
+        } else {
+          showToast(`Scryfall no encontró "${name}"; se guarda sin link.`, 'error');
+        }
+      }
+      evs.forEach((e) => {
+        e.card = finalName;
+        e.cardURL = url;
+        e.cardSet = set;
+        e.cardCollector = collector;
+      });
+      saveCurrentState();
+      renderStats();
+      renderTimeline();
+      showToast(`#${tag} → ${finalName} (${evs.length} evento${evs.length > 1 ? 's' : ''}).`, 'success');
+    }
+
     function deleteEvent(eventId) {
       const removed = state.events.find((e) => e.id === eventId);
       state.events = state.events.filter((e) => e.id !== eventId);
+      if (removed?.lifeDelta !== undefined && state.players[removed.actor]) {
+        state.players[removed.actor].life -= removed.lifeDelta;
+        renderPlayersStrip();
+      }
       if (removed?.type === 'Dead') {
         syncEliminations();
         renderPlayersStrip();
@@ -1970,12 +2139,23 @@ Deck
                       <span class="px-2 py-0.5 rounded-md text-[11px] font-medium border shrink-0 ${typeObj.badge}">${typeObj.label}</span>
                       ${ev.stolen ? '<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold border shrink-0 bg-amber-500/15 text-amber-300 border-amber-500/40">Steal</span>' : ''}
 
-                      ${ev.card ? `
+                      ${isUnknownCard(ev) ? `
+                        <button type="button" onclick="identifyUnknown(${ev.unknownTag})" title="Identificar esta carta en todos sus eventos"
+                          class="px-2 py-0.5 rounded-md text-[11px] font-semibold border shrink-0 cursor-pointer bg-amber-500/15 text-amber-300 border-amber-500/40 hover:bg-amber-500/25"
+                        >❓ No identificada #${ev.unknownTag}</button>
+                      ` : ev.card ? `
                         <button
                           type="button"
                           onclick="openCardPreview('${escapeJs(ev.card)}', '${ev.id}')"
                           class="text-sm font-semibold text-indigo-300 hover:text-indigo-200 underline decoration-indigo-500/40 underline-offset-2 hover:decoration-indigo-300 transition cursor-pointer text-left"
                         >${escapeHtml(ev.card)}</button>
+                      ` : ''}
+
+                      ${ev.lifeDelta !== undefined ? `
+                        <button type="button" onclick="openEditEventModal('${ev.id}')" title="Agregar comentario"
+                          class="px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold border shrink-0 cursor-pointer ${ev.lifeDelta < 0 ? 'bg-rose-500/15 text-rose-300 border-rose-500/40' : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'}"
+                        >❤ ${escapeHtml(lifeLabel(ev))}</button>
+                        ${ev.note ? '' : `<button type="button" onclick="openEditEventModal('${ev.id}')" class="text-[11px] text-zinc-500 hover:text-zinc-300 underline underline-offset-2 cursor-pointer">+ comentario</button>`}
                       ` : ''}
 
                       ${ev.note ? `<span class="text-xs sm:text-sm text-zinc-300 break-words">${ev.card ? '<span class="text-zinc-600 mr-1">—</span>' : ''}${escapeHtml(ev.note)}</span>` : ''}
@@ -2025,13 +2205,13 @@ Deck
     function applyPrintToUi(p) {
       const uri = (p.scryfall_uri || '').split('?')[0];
       document.getElementById('modal-card-scryfall-link').href = uri || '#';
-      const img = p.image_uris?.normal || p.card_faces?.[0]?.image_uris?.normal || '';
+      const img = p.image_uris?.png || p.card_faces?.[0]?.image_uris?.png || '';
       if (img) showCardImg(img, p.name);
     }
 
     function fillPrintSelect(prints, selected) {
       const sel = document.getElementById('modal-card-print-select');
-      previewPrints = prints.slice(0, 40);
+      previewPrints = prints;
       sel.innerHTML = previewPrints.map((p, i) => {
         const key = `${p.set}|${p.collector_number}`;
         const cur = selected && `${selected.set}|${selected.collector}` === key;
@@ -2042,10 +2222,18 @@ Deck
 
     async function fetchCardPrints(cardName) {
       const q = encodeURIComponent(`!"${cardName}"`);
-      const res = await fetch(`https://api.scryfall.com/cards/search?q=${q}&unique=prints&order=released`);
-      if (!res.ok) throw new Error('prints');
-      const data = await res.json();
-      return Array.isArray(data.data) ? data.data : [];
+      // Follow Scryfall pagination (175 per page) so every printing is listed
+      let url = `https://api.scryfall.com/cards/search?q=${q}&unique=prints&order=released`;
+      const all = [];
+      while (url) {
+        const res = await fetch(url);
+        if (!res.ok) { if (all.length) break; throw new Error('prints'); }
+        const data = await res.json();
+        if (Array.isArray(data.data)) all.push(...data.data);
+        url = data.has_more ? data.next_page : null;
+        if (url) await new Promise((ok) => setTimeout(ok, 100));
+      }
+      return all;
     }
 
     function onCardPrintChange() {
@@ -2056,11 +2244,32 @@ Deck
       if (!previewEventId) return;
       const ev = state.events.find((e) => e.id === previewEventId);
       if (!ev) return;
-      ev.cardURL = (p.scryfall_uri || '').split('?')[0];
-      ev.cardSet = p.set || '';
-      ev.cardCollector = p.collector_number || '';
+      const key = (ev.card || '').toLowerCase();
+      const url = (p.scryfall_uri || '').split('?')[0];
+      const set = p.set || '';
+      const collector = p.collector_number || '';
+      // Owner = deck the card comes from: the actor, unless it was stolen from someone else
+      const owner = !ev.stolen ? ev.actor
+        : SEAT_IDS.find((id) => id !== ev.actor && findCardEntry(ev.card, state.players[id].cards)) || ev.actor;
+      const op = state.players[owner];
+      if (op) {
+        op.printOverrides = { ...(op.printOverrides || {}), [key]: { set, collector } };
+        applyPrintOverrides(op);
+      }
+      let n = 0;
+      state.events.forEach((e) => {
+        if ((e.card || '').toLowerCase() !== key) return;
+        const eOwner = !e.stolen ? e.actor
+          : SEAT_IDS.find((id) => id !== e.actor && findCardEntry(e.card, state.players[id].cards)) || e.actor;
+        if (eOwner !== owner) return;
+        e.cardURL = url;
+        e.cardSet = set;
+        e.cardCollector = collector;
+        n++;
+      });
       saveCurrentState();
       renderTimeline();
+      if (n > 1) showToast(`Arte actualizado en ${n} eventos de ${op?.name || owner}.`, 'success');
     }
 
     async function openCardPreview(cardName, eventId) {
@@ -2072,13 +2281,13 @@ Deck
       const set = ev?.cardSet || '';
       const collector = ev?.cardCollector || '';
       if (set && collector) {
-        showCardImg(`https://api.scryfall.com/cards/${set}/${encodeURIComponent(collector)}?format=image&version=normal`, cardName);
+        showCardImg(`https://api.scryfall.com/cards/${set}/${encodeURIComponent(collector)}?format=image&version=png`, cardName);
         document.getElementById('modal-card-scryfall-link').href = ev.cardURL || scryfallCardUrl(set, collector);
       } else if (ev?.cardURL) {
         document.getElementById('modal-card-scryfall-link').href = ev.cardURL;
-        showCardImg(`https://api.scryfall.com/cards/named?exact=${encodeURIComponent(cardName)}&format=image&version=normal`, cardName);
+        showCardImg(`https://api.scryfall.com/cards/named?exact=${encodeURIComponent(cardName)}&format=image&version=png`, cardName);
       } else {
-        showCardImg(`https://api.scryfall.com/cards/named?exact=${encodeURIComponent(cardName)}&format=image&version=normal`, cardName);
+        showCardImg(`https://api.scryfall.com/cards/named?exact=${encodeURIComponent(cardName)}&format=image&version=png`, cardName);
         document.getElementById('modal-card-scryfall-link').href = `https://scryfall.com/search?q=${encodeURIComponent('!"' + cardName + '"')}`;
       }
       try {
@@ -2108,7 +2317,7 @@ Deck
       winnerSel.innerHTML = `<option value="">— Sin definir / Empate —</option>` +
         SEAT_IDS.map((id) => {
           const p = state.players[id];
-          return `<option value="${id}" ${state.winner === id ? 'selected' : ''}>${id}: ${escapeHtml(p.name)} (${escapeHtml(p.commander || 'Sin cmdr')})</option>`;
+          return `<option value="${id}" ${state.winner === id ? 'selected' : ''}>${id}: ${escapeHtml(p.name)} (${escapeHtml(cleanCardName(p.commander) || 'Sin cmdr')})</option>`;
         }).join('');
       document.getElementById('archive-closing-note').value = state.closingNote || '';
 
@@ -2127,7 +2336,7 @@ Deck
       }
 
       container.innerHTML = history.map((m) => {
-        const winnerName = m.winner && m.players?.[m.winner] ? `${m.players[m.winner].name} (${m.players[m.winner].commander || m.winner})` : 'Sin ganador';
+        const winnerName = m.winner && m.players?.[m.winner] ? `${m.players[m.winner].name} (${cleanCardName(m.players[m.winner].commander) || m.winner})` : 'Sin ganador';
         return `
           <div class="bg-zinc-950/70 border border-zinc-800 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div class="min-w-0 space-y-1">
@@ -2180,7 +2389,7 @@ Deck
       SEAT_IDS.forEach((id) => normalizePlayerCards(state.players[id]));
       SEAT_IDS.forEach((id) => {
         const p = state.players[id];
-        p.cards = parseDecklist(p.rawDecklist || '', p.commander || '');
+        p.cards = deckCards(p);
       });
       saveCurrentState();
       closeModal('modal-history');
@@ -2254,7 +2463,7 @@ Deck
       if (state.notes) lines.push(`- **Notas de mesa:** ${state.notes}`);
       if (state.winner && state.players[state.winner]) {
         const w = state.players[state.winner];
-        lines.push(`- **Ganador:** ${w.name} (${w.commander || state.winner})`);
+        lines.push(`- **Ganador:** ${w.name} (${cleanCardName(w.commander) || state.winner})`);
       }
       if (state.closingNote) lines.push(`- **Cierre:** ${state.closingNote}`);
       lines.push('');
@@ -2265,7 +2474,7 @@ Deck
       order.forEach((id) => {
         const p = state.players[id];
         const out = p.eliminated ? ` · Eliminado en turno ${p.eliminatedTurn ?? '?'}` : '';
-        lines.push(`- **${id} — ${p.name}:** ${p.commander || 'Sin comandante'} *(Vida final: ${p.life}${out})*`);
+        lines.push(`- **${id} — ${p.name}:** ${cleanCardName(p.commander) || 'Sin comandante'} *(Vida final: ${p.life}${out})*`);
       });
 
       lines.push('');
@@ -2293,9 +2502,10 @@ Deck
           const cardPart = ev.card
             ? (ev.cardURL ? ` **[${ev.card}](${ev.cardURL})**` : ` **${ev.card}**`)
             : '';
-          const notePart = ev.note ? (ev.card ? ` — ${ev.note}` : ` ${ev.note}`) : '';
+          const lifePart = ev.lifeDelta !== undefined ? ` ❤ ${lifeLabel(ev)}` : '';
+          const notePart = ev.note ? (ev.card || lifePart ? ` — ${ev.note}` : ` ${ev.note}`) : '';
           const stealPart = ev.stolen ? ' (Steal)' : '';
-          lines.push(`- \`${ev.timestamp}\` **[${ev.actor} ${actorName}]** \`${ev.type}\`${stealPart}${cardPart}${notePart}`);
+          lines.push(`- \`${ev.timestamp}\` **[${ev.actor} ${actorName}]** \`${ev.type}\`${stealPart}${cardPart}${lifePart}${notePart}`);
         });
       }
 
@@ -2335,6 +2545,7 @@ Deck
             eliminatedTurn: p.eliminatedTurn ?? null,
             decklist: p.cards,
             rawDecklist: p.rawDecklist,
+            printOverrides: p.printOverrides || {},
           };
         }),
         uniqueCardsPlayed: Array.from(uniqueCardsSet).sort((a, b) => a.localeCompare(b)),
@@ -2532,6 +2743,7 @@ Deck
                     eliminatedTurn: p.eliminatedTurn ?? null,
                     rawDecklist: p.rawDecklist || (Array.isArray(p.decklist)
                       ? p.decklist.map((c) => (typeof c === 'string' ? c : c.name)).join('\n') : ''),
+                    printOverrides: p.printOverrides || {},
                     cards: Array.isArray(p.decklist) ? p.decklist : parseDecklist(p.rawDecklist || '', p.commander || ''),
                   };
                 }
