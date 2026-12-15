@@ -228,7 +228,7 @@
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-start">
           <!-- Card Autocomplete Input -->
           <div class="lg:col-span-5 relative">
-            <div class="flex items-center justify-between mb-1 gap-2">
+            <div class="flex items-center justify-between h-6 mb-1 gap-2">
               <label for="input-card" class="text-[11px] font-medium text-zinc-400">
                 Carta <span id="card-source-label" class="text-zinc-500">(filtrando deck del actor)</span>
               </label>
@@ -283,8 +283,8 @@
 
           <!-- Note / Detail Input -->
           <div class="lg:col-span-5">
-            <label for="input-note" class="block text-[11px] font-medium text-zinc-400 mb-1">
-              Nota / Detalle <span class="text-zinc-600">(objetivo, respuesta, acuerdo político, etc.)</span>
+            <label for="input-note" class="flex items-center h-6 mb-1 text-[11px] font-medium text-zinc-400 truncate">
+              Nota / Detalle <span class="text-zinc-600 ml-1 truncate">(objetivo, respuesta, acuerdo político, etc.)</span>
             </label>
             <input
               id="input-note"
@@ -296,8 +296,8 @@
           </div>
 
           <!-- Submit Button -->
-          <div class="lg:col-span-2 lg:pt-[22px]">
-            <button id="btn-log-event" onclick="submitEvent()" class="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white text-sm font-semibold shadow-md shadow-indigo-600/20 flex items-center justify-center gap-1.5 transition cursor-pointer">
+          <div class="lg:col-span-2 lg:pt-7">
+            <button id="btn-log-event" onclick="submitEvent()" class="w-full h-[42px] py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white text-sm font-semibold shadow-md shadow-indigo-600/20 flex items-center justify-center gap-1.5 transition cursor-pointer">
               <span>Registrar</span>
               <kbd class="text-[10px] font-mono bg-indigo-800/80 text-indigo-200 px-1.5 py-0.5 rounded">↵</kbd>
             </button>
