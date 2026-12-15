@@ -243,6 +243,12 @@
                   <span>Scryfall</span>
                   <kbd class="font-mono text-[10px] opacity-70">G</kbd>
                 </button>
+                <button type="button" id="btn-target-toggle" onclick="toggleTargetMode()" title="Target" data-shortcut-title="Target: carta o jugador objetivo ({mod}+R)" class="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md border border-zinc-700 bg-zinc-950 text-zinc-400 hover:text-zinc-200 transition cursor-pointer">
+                  <span id="target-dot" class="w-1.5 h-1.5 rounded-full bg-zinc-600"></span>
+                  <span>Target</span>
+                  <kbd class="font-mono text-[10px] opacity-70">R</kbd>
+                </button>
+                <button type="button" id="btn-unknown-new" onclick="useUnknownTag(nextUnknownTag())" title="Carta no identificada nueva (o escribe ?)" class="inline-flex items-center text-[11px] font-medium px-1.5 py-0.5 rounded-md border border-zinc-700 bg-zinc-950 text-zinc-400 hover:text-zinc-200 transition cursor-pointer">❓</button>
               </div>
             </div>
             <div class="relative">
@@ -263,6 +269,15 @@
               <ul id="autocomplete-list" class="hidden absolute left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-zinc-900 border border-zinc-700 rounded-xl shadow-2xl z-40 divide-y divide-zinc-800/60">
                 <!-- Populated dynamically -->
               </ul>
+            </div>
+            <!-- Open unidentified-card tags (hidden when none) -->
+            <div id="unknown-tags" class="hidden mt-1.5 flex flex-wrap items-center gap-1"></div>
+            <!-- Target field (only while Target mode is on): searches players + every loaded deck -->
+            <div id="target-wrap" class="hidden relative mt-1.5">
+              <input id="input-target" type="text" autocomplete="off"
+                placeholder="🎯 Objetivo: jugador o carta de cualquier deck"
+                class="w-full bg-zinc-950 border border-rose-500/40 focus:border-rose-400 focus:ring-1 focus:ring-rose-400 rounded-xl px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:outline-none" />
+              <ul id="target-list" class="hidden absolute left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-zinc-900 border border-zinc-700 rounded-xl shadow-2xl z-40 divide-y divide-zinc-800/60"></ul>
             </div>
           </div>
 
@@ -386,6 +401,20 @@
   <!-- ===================================================================== -->
   <!-- MODAL: EDIT EVENT                                                     -->
   <!-- ===================================================================== -->
+  <div id="modal-identify" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onclick="closeModalOnBackdrop(event, 'modal-identify')">
+    <div class="bg-zinc-900 border border-zinc-700 rounded-2xl p-5 w-full max-w-md space-y-3">
+      <h3 id="identify-title" class="text-sm font-semibold text-white">Identificar carta</h3>
+      <p class="text-xs text-zinc-400">Se reemplaza en todos los eventos con esta etiqueta. Usa el nombre exacto (sugerencias de todos los mazos).</p>
+      <input id="identify-input" list="identify-options" autocomplete="off" placeholder="Nombre de la carta"
+        class="w-full bg-zinc-950 border border-zinc-700 focus:border-amber-500 rounded-xl px-3 py-2 text-sm text-white focus:outline-none" />
+      <datalist id="identify-options"></datalist>
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="closeModal('modal-identify')" class="px-3 py-1.5 rounded-lg text-xs text-zinc-300 border border-zinc-700 hover:bg-zinc-800 cursor-pointer">Cancelar</button>
+        <button type="button" onclick="confirmIdentify()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 text-zinc-950 hover:bg-amber-400 cursor-pointer">Identificar</button>
+      </div>
+    </div>
+  </div>
+
   <div id="modal-edit" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onclick="closeModalOnBackdrop(event, 'modal-edit')">
     <div class="bg-zinc-900 border border-zinc-800 rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden">
       <div class="flex items-center justify-between px-5 py-3.5 border-b border-zinc-800">
@@ -654,6 +683,10 @@
     let sortNewestFirst = true;
     let scryfallMode = false;
     let stealMode = false;
+    let targetMode = false;
+    let targetPick = null;      // { kind: 'player'|'card', seat, card?, set?, collector? }
+    let targetSuggestions = [];
+    let targetIndex = -1;
     let exportTab = 'md';
 
     // Stopwatch runtime variables
@@ -1616,6 +1649,94 @@ Deck
       }
     }
 
+    /* ---- Target: optional second field linking the event to a player or a card on the table ---- */
+    function toggleTargetMode(force) {
+      targetMode = typeof force === 'boolean' ? force : !targetMode;
+      const wrap = document.getElementById('target-wrap');
+      const input = document.getElementById('input-target');
+      wrap.classList.toggle('hidden', !targetMode);
+      setToggleBtn(document.getElementById('btn-target-toggle'), document.getElementById('target-dot'),
+        targetMode, 'border-rose-500/60', 'text-rose-300', 'bg-rose-500/10', 'bg-rose-400');
+      if (!targetMode) { input.value = ''; targetPick = null; closeTargetList(); return; }
+      input.focus();
+    }
+
+    function targetLabel(t) {
+      if (!t) return '';
+      const owner = state.players[t.seat];
+      if (t.kind === 'player') return `${t.seat} ${owner?.name || ''}`.trim();
+      return t.seat ? `${t.card} (${t.seat} ${owner?.name || ''})` : t.card;
+    }
+
+    function targetOptions(query) {
+      const q = query.toLowerCase();
+      const players = SEAT_IDS.filter((id) => !state.players[id].eliminated)
+        .map((id) => ({ kind: 'player', seat: id, label: `${id} ${state.players[id].name}` }))
+        .filter((o) => !q || o.label.toLowerCase().includes(q));
+      const cards = [];
+      if (q.length >= 2) {
+        SEAT_IDS.forEach((id) => (state.players[id].cards || []).forEach((c) => {
+          const n = cardNameOf(c);
+          if (n.toLowerCase().includes(q)) cards.push({ kind: 'card', seat: id, card: n, set: c.set || '', collector: c.collector || '', starts: n.toLowerCase().startsWith(q) });
+        }));
+        cards.sort((a, b) => (b.starts - a.starts) || a.card.localeCompare(b.card));
+      }
+      return [...players, ...cards].slice(0, 15);
+    }
+
+    function renderTargetList() {
+      const input = document.getElementById('input-target');
+      const listEl = document.getElementById('target-list');
+      targetPick = null;
+      const q = input.value.trim();
+      targetSuggestions = targetOptions(q);
+      targetIndex = targetSuggestions.length ? 0 : -1;
+      if (!targetSuggestions.length) { closeTargetList(); return; }
+      // Same card in several decks: the seat chip tells whose copy it is
+      listEl.innerHTML = targetSuggestions.map((o, i) => {
+        const st = SEAT_STYLES[o.seat];
+        const name = o.kind === 'player' ? `👤 ${escapeHtml(state.players[o.seat].name)}` : escapeHtml(o.card);
+        return `<li onmousedown="event.preventDefault(); pickTarget(${i})" onmouseenter="highlightTarget(${i})" data-idx="${i}"
+          class="px-3.5 py-2 text-sm flex items-center justify-between cursor-pointer ${i === targetIndex ? 'bg-rose-600 text-white' : 'text-zinc-200 hover:bg-zinc-800'}">
+          <span class="truncate font-medium">${name}</span>
+          <span class="text-[10px] font-mono ml-2 shrink-0 px-1.5 py-0.5 rounded border ${st.badge}">${o.seat}${o.kind === 'card' ? ' ' + escapeHtml(state.players[o.seat].name) : ''}</span>
+        </li>`;
+      }).join('');
+      listEl.classList.remove('hidden');
+    }
+
+    function highlightTarget(i) {
+      if (!targetSuggestions.length) return;
+      targetIndex = (i + targetSuggestions.length) % targetSuggestions.length;
+      document.querySelectorAll('#target-list li').forEach((li, k) => {
+        li.className = li.className.replace(/bg-rose-600 text-white|text-zinc-200 hover:bg-zinc-800/,
+          k === targetIndex ? 'bg-rose-600 text-white' : 'text-zinc-200 hover:bg-zinc-800');
+      });
+    }
+
+    function pickTarget(i) {
+      const o = targetSuggestions[i];
+      if (!o) return;
+      targetPick = { kind: o.kind, seat: o.seat, ...(o.kind === 'card' ? { card: o.card, set: o.set, collector: o.collector } : {}) };
+      document.getElementById('input-target').value = targetLabel(targetPick);
+      closeTargetList();
+    }
+
+    function closeTargetList() {
+      targetSuggestions = [];
+      targetIndex = -1;
+      const listEl = document.getElementById('target-list');
+      if (listEl) { listEl.classList.add('hidden'); listEl.innerHTML = ''; }
+    }
+
+    // Picked option, or free text (e.g. a token) when nothing was picked
+    function currentTarget() {
+      if (!targetMode) return null;
+      if (targetPick) return targetPick;
+      const txt = document.getElementById('input-target').value.trim();
+      return txt ? { kind: 'card', seat: '', card: cleanCardName(txt) } : null;
+    }
+
     function toggleStealMode() {
       stealMode = !stealMode;
       if (stealMode) scryfallMode = false;
@@ -1775,7 +1896,9 @@ Deck
       const input = document.getElementById('input-card');
       input.value = cardNameOf(acSuggestions[idx]);
       closeAutocomplete();
-      input.focus();
+      // With Target on, the next stop is the target field
+      if (targetMode && !document.getElementById('input-target').value.trim()) document.getElementById('input-target').focus();
+      else input.focus();
     }
 
     function resolvePoolForActor() {
@@ -1856,6 +1979,7 @@ Deck
         note: note,
         stolen: !!stealMode,
         ...(unknownTag ? { unknownTag } : {}),
+        ...(currentTarget() ? { target: currentTarget() } : {}),
         timestamp: formatDuration(getElapsedSeconds()),
         createdAt: new Date().toISOString(),
       };
@@ -1870,6 +1994,7 @@ Deck
       }
       // Vuelve al tipo más habitual (Cast) para registrar el siguiente evento rápido
       state.selectedEventType = DEFAULT_EVENT_TYPE;
+      toggleTargetMode(false);
       saveCurrentState();
       cardInput.value = '';
       noteInput.value = '';
@@ -1890,12 +2015,48 @@ Deck
     }
 
     // Replaces "?N" with the real card in every event carrying that tag
-    async function identifyUnknown(tag) {
-      const raw = prompt(`¿Qué carta es la no identificada #${tag}?`, '');
-      if (raw === null) return;
+    let identifyTag = null;
+
+    function identifyUnknown(tag) {
+      identifyTag = tag;
+      document.getElementById('identify-title').textContent = `¿Qué carta es la no identificada #${tag}?`;
+      const names = [...new Set(SEAT_IDS.flatMap((id) => (state.players[id].cards || []).map(cardNameOf)))].sort();
+      document.getElementById('identify-options').innerHTML = names.map((n) => `<option value="${escapeHtml(n)}"></option>`).join('');
+      const input = document.getElementById('identify-input');
+      input.value = '';
+      document.getElementById('modal-identify').classList.remove('hidden');
+      input.focus();
+    }
+
+    function confirmIdentify() {
+      const raw = document.getElementById('identify-input').value;
+      closeModal('modal-identify');
+      if (identifyTag !== null) applyIdentify(identifyTag, raw);
+    }
+
+    // Unresolved tags as chips above the card input: "❓ Nueva" + one chip per open tag
+    function renderUnknownTags() {
+      const el = document.getElementById('unknown-tags');
+      if (!el) return;
+      const open = [...new Set(state.events.filter(isUnknownCard).map((e) => e.unknownTag))].sort((a, b) => a - b);
+      const chip = 'inline-flex items-center text-[11px] font-medium px-1.5 py-0.5 rounded-md border border-zinc-700 bg-zinc-950 text-zinc-400 hover:text-zinc-200 transition cursor-pointer';
+      el.classList.toggle('hidden', open.length === 0);
+      el.innerHTML = `<span class="text-[10px] text-zinc-500 mr-0.5">Tags de identificación:</span>`
+        + open.map((t) => `<button type="button" class="${chip} font-mono text-amber-300" onclick="useUnknownTag(${t})" title="Misma carta no identificada #${t}">#${t}</button>`).join('');
+    }
+
+    function useUnknownTag(tag) {
+      const input = document.getElementById('input-card');
+      input.value = `?${tag}`;
+      closeAutocomplete();
+      input.focus();
+    }
+
+    async function applyIdentify(tag, raw) {
+      if (raw === null || raw === undefined) return;
       const name = cleanCardName(raw.replace(/^\*/, ''));
       if (!name) return;
-      const evs = state.events.filter((e) => e.unknownTag === tag && isUnknownCard(e));
+      const evs = state.events.filter((e) => e.unknownTag === tag);
       if (!evs.length) return;
       // Prefer the printing from the owner's deck, else ask Scryfall
       const first = evs[0];
@@ -1903,8 +2064,9 @@ Deck
         : SEAT_IDS.find((id) => id !== first.actor && findCardEntry(name, state.players[id].cards)) || first.actor;
       const deckEntry = findCardEntry(name, state.players[ownerId]?.cards);
       let finalName = deckEntry ? cardNameOf(deckEntry) : name;
-      let set = deckEntry?.set || '';
-      let collector = deckEntry?.collector || '';
+      const typed = parseCardText(raw.replace(/^\*/, '')) || {};
+      let set = typed.set && typed.collector ? typed.set : (deckEntry?.set || '');
+      let collector = typed.set && typed.collector ? typed.collector : (deckEntry?.collector || '');
       let url = scryfallCardUrl(set, collector);
       if (!url) {
         const data = await resolveNamedScryfall(name);
@@ -1982,8 +2144,24 @@ Deck
       ev.type = document.getElementById('edit-type').value;
       ev.activePlayer = document.getElementById('edit-active-player').value;
       ev.actor = document.getElementById('edit-actor').value;
+      const prevCard = ev.card;
+      const prevURL = ev.cardURL;
       ev.card = document.getElementById('edit-card').value.trim();
       ev.cardURL = document.getElementById('edit-card-url').value.trim();
+      // Tagged (once-unidentified) cards stay linked: a rename or new link applies to the whole tag
+      if (ev.unknownTag) {
+        const linked = state.events.filter((e) => e.unknownTag === ev.unknownTag && e !== ev);
+        if (ev.card !== prevCard && ev.card && ev.cardURL === prevURL) {
+          ev.card = prevCard;
+          applyIdentify(ev.unknownTag, document.getElementById('edit-card').value.trim());
+        } else {
+          linked.forEach((e) => {
+            e.card = ev.card;
+            if (ev.cardURL !== prevURL) { e.cardURL = ev.cardURL; e.cardSet = ''; e.cardCollector = ''; }
+          });
+          if (ev.cardURL !== prevURL) { ev.cardSet = ''; ev.cardCollector = ''; }
+        }
+      }
       ev.note = document.getElementById('edit-note').value.trim();
       ev.stolen = document.getElementById('edit-stolen').checked;
 
@@ -2052,6 +2230,7 @@ Deck
     }
 
     function renderTimeline() {
+      renderUnknownTags();
       const container = document.getElementById('timeline-container');
       const search = (document.getElementById('filter-search')?.value || '').trim().toLowerCase();
       const filterPlayer = document.getElementById('filter-player')?.value || 'ALL';
@@ -2149,6 +2328,7 @@ Deck
                           onclick="openCardPreview('${escapeJs(ev.card)}', '${ev.id}')"
                           class="text-sm font-semibold text-indigo-300 hover:text-indigo-200 underline decoration-indigo-500/40 underline-offset-2 hover:decoration-indigo-300 transition cursor-pointer text-left"
                         >${escapeHtml(ev.card)}</button>
+                        ${ev.unknownTag ? `<span title="Vinculada a la etiqueta #${ev.unknownTag}" class="text-[10px] font-mono text-amber-400/70">#${ev.unknownTag}</span>` : ''}
                       ` : ''}
 
                       ${ev.lifeDelta !== undefined ? `
@@ -2157,6 +2337,10 @@ Deck
                         >❤ ${escapeHtml(lifeLabel(ev))}</button>
                         ${ev.note ? '' : `<button type="button" onclick="openEditEventModal('${ev.id}')" class="text-[11px] text-zinc-500 hover:text-zinc-300 underline underline-offset-2 cursor-pointer">+ comentario</button>`}
                       ` : ''}
+
+                      ${ev.target ? `<span class="inline-flex items-center gap-1 text-xs text-rose-300 shrink-0"><span class="text-zinc-600">→</span>🎯 ${ev.target.kind === 'card' && ev.target.set
+                        ? `<a href="${scryfallCardUrl(ev.target.set, ev.target.collector)}" target="_blank" rel="noopener" class="underline decoration-rose-500/40 underline-offset-2 hover:text-rose-200">${escapeHtml(ev.target.card)}</a>${ev.target.seat ? ` <span class="font-mono text-[10px] px-1 rounded border ${SEAT_STYLES[ev.target.seat].badge}">${ev.target.seat}</span>` : ''}`
+                        : escapeHtml(targetLabel(ev.target))}</span>` : ''}
 
                       ${ev.note ? `<span class="text-xs sm:text-sm text-zinc-300 break-words">${ev.card ? '<span class="text-zinc-600 mr-1">—</span>' : ''}${escapeHtml(ev.note)}</span>` : ''}
                     </div>
@@ -2258,6 +2442,10 @@ Deck
       }
       let n = 0;
       state.events.forEach((e) => {
+        if (ev.unknownTag && e.unknownTag === ev.unknownTag) {
+          e.cardURL = url; e.cardSet = set; e.cardCollector = collector; n++;
+          return;
+        }
         if ((e.card || '').toLowerCase() !== key) return;
         const eOwner = !e.stolen ? e.actor
           : SEAT_IDS.find((id) => id !== e.actor && findCardEntry(e.card, state.players[id].cards)) || e.actor;
@@ -2502,7 +2690,7 @@ Deck
           const cardPart = ev.card
             ? (ev.cardURL ? ` **[${ev.card}](${ev.cardURL})**` : ` **${ev.card}**`)
             : '';
-          const lifePart = ev.lifeDelta !== undefined ? ` ❤ ${lifeLabel(ev)}` : '';
+          const lifePart = (ev.lifeDelta !== undefined ? ` ❤ ${lifeLabel(ev)}` : '') + (ev.target ? ` → 🎯 ${targetLabel(ev.target)}` : '');
           const notePart = ev.note ? (ev.card || lifePart ? ` — ${ev.note}` : ` ${ev.note}`) : '';
           const stealPart = ev.stolen ? ' (Steal)' : '';
           lines.push(`- \`${ev.timestamp}\` **[${ev.actor} ${actorName}]** \`${ev.type}\`${stealPart}${cardPart}${lifePart}${notePart}`);
@@ -2877,8 +3065,29 @@ Deck
           }
         } else if (e.key === 'Enter') {
           e.preventDefault();
-          submitEvent();
+          if (targetMode && !document.getElementById('input-target').value.trim()) document.getElementById('input-target').focus();
+          else submitEvent();
         }
+      });
+
+      const targetInput = document.getElementById('input-target');
+      targetInput.addEventListener('input', renderTargetList);
+      targetInput.addEventListener('focus', () => { if (!targetPick) renderTargetList(); });
+      targetInput.addEventListener('blur', () => setTimeout(closeTargetList, 100));
+      targetInput.addEventListener('keydown', (e) => {
+        if (targetSuggestions.length) {
+          if (e.key === 'ArrowDown') { e.preventDefault(); highlightTarget(targetIndex + 1); return; }
+          if (e.key === 'ArrowUp') { e.preventDefault(); highlightTarget(targetIndex - 1); return; }
+          if (e.key === 'Enter' || e.key === 'Tab') {
+            if (targetIndex >= 0) { e.preventDefault(); pickTarget(targetIndex); if (e.key === 'Enter') submitEvent(); }
+            return;
+          }
+          if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeTargetList(); return; }
+        } else if (e.key === 'Enter') { e.preventDefault(); submitEvent(); }
+      });
+
+      document.getElementById('identify-input').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); confirmIdentify(); }
       });
 
       noteInput.addEventListener('keydown', (e) => {
@@ -2897,6 +3106,7 @@ Deck
 
       document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
+          closeModal('modal-identify');
           closeModal('modal-card');
           closeModal('modal-edit');
           closeModal('modal-history');
@@ -2911,7 +3121,7 @@ Deck
           Digit1: () => selectActor('P1'), Digit2: () => selectActor('P2'),
           Digit3: () => selectActor('P3'), Digit4: () => selectActor('P4'),
           Space: () => nextTurn(), KeyP: () => toggleTimer(),
-          KeyS: () => toggleStealMode(), KeyG: () => toggleScryfallMode(),
+          KeyS: () => toggleStealMode(), KeyG: () => toggleScryfallMode(), KeyR: () => toggleTargetMode(),
           ...eventByCode,
         };
         const action = actions[e.code];
@@ -2939,6 +3149,7 @@ Deck
         `${shortcutKbd(MOD_KEY + '+Space')} Siguiente Turno`,
         `${shortcutKbd(MOD_KEY + '+P')} Cronómetro`,
         `${shortcutKbd(MOD_KEY + '+S')} Steal`,
+        `${shortcutKbd(MOD_KEY + '+R')} Target`,
         `${shortcutKbd(MOD_KEY + '+G')} Scryfall`,
         `${shortcutKbd('↑/↓/↵')} Carta`,
       ].map((t) => `<span>${t}</span>`).join('');
